@@ -48,6 +48,7 @@ import {
   rankFavorites,
   recentlyHeard,
 } from "./favoriteTracks.ts";
+import { libraryScopeForUserId, visibleLibraryArtistIds } from "../userLibrary/store.ts";
 
 type ArtistTopTrack = {
   name: string;
@@ -1294,7 +1295,12 @@ export class FlowTrackSource {
       ...DEFAULT_CONTEXT,
       ...context,
     };
-    const artists = this._getLibraryArtists();
+    // With separate Libraries, a flow's Library source draws from its owner's Library only.
+    const scopeUserId = libraryScopeForUserId(ownerUserId);
+    const ownArtists = scopeUserId == null ? null : visibleLibraryArtistIds(scopeUserId);
+    const artists = this._getLibraryArtists().filter(
+      (artist) => !ownArtists || ownArtists.has(Number(artist.id)),
+    );
     if (artists.length === 0) {
       throw new Error("No artists in library. Add artists to enable Mix.");
     }

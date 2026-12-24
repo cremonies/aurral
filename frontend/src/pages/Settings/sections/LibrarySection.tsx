@@ -21,6 +21,7 @@ import { settingsClient } from "../../../utils/api/clients/settings.ts";
 import { queryKeys } from "../../../queryClient.ts";
 import LibraryFileOperation from "../components/LibraryFileOperation";
 import { FriendLibrariesGroup, FriendLibrariesRow } from "./FriendLibrariesGroup";
+import { MyLibraryGroup } from "./MyLibraryGroup";
 import { DefaultRulesPage, MonitoringGroup, RemovedMonitoringPage } from "./MonitoringSection";
 import { Select } from "../../../components/Select";
 import { useServerSettings } from "../SettingsProviders";
@@ -665,6 +666,7 @@ function LibraryFileSettings({ item }: { item: string | null }) {
   return (
     <SettingsPage title="Library">
       <FoldersGroup />
+      <MyLibraryGroup />
       <MonitoringGroup />
       <SettingsGroup title="Tools">
         <SettingsServiceRow

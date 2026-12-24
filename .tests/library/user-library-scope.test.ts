@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { test, afterAll } from "vite-plus/test";
+
+import { cleanupIsolatedState, setupIsolatedBackend } from "../helpers/backendTestHarness.ts";
+import { signedInAs } from "../helpers/honoApp.ts";
+import { testUser } from "../helpers/userFixtures.ts";
+
+const [state, { db }, libraryStore, subsonic, userLibrary, scope, { api }] =
+  await setupIsolatedBackend(
+    "user-library-scope",
+    () => import("../../backend/config/db-sqlite.ts"),
+    () => import("../../backend/services/libraryMediaStore.ts"),
+    () => import("../../backend/services/subsonicLibraryService.ts"),
+    () => import("../../backend/services/userLibrary/store.ts"),
+    () => import("../../backend/services/userLibrary/scope.ts"),
+    () => import("../../backend/routes/api.ts"),
+  );
+
+afterAll(() => cleanupIsolatedState(state));
+
+function createUser(username: string, role = "user") {
+  const row = db
+    .prepare<[string, string], { id: number }>(
+      "INSERT INTO users (username, password_hash, role, permissions) VALUES (?, '', ?, '{}') RETURNING id",
+    )
+    .get(username, role);
+  assert.ok(row);
+  return testUser(row.id, { username, role });
+}
+
+userLibrary.setUserLibrariesEnabled(true);
+const admin = createUser("admin", "admin");
+const listener = createUser("listener");
+const other = createUser("other");
+
+const artist = libraryStore.upsertLibraryArtist({
+  identityKey: "artist:scope",
+  name: "Scope Artist",
+});
+
+function addAlbum(title: string, songs: string[]) {
+  const album = libraryStore.upsertLibraryAlbum({
+    identityKey: `album:${title}`,
+    artistId: artist.id,
+    title,
+    albumArtist: artist.name,
+    releaseDate: "2020-01-01",
+  });
+  const tracks = songs.map((song, index) => {
+    const track = libraryStore.upsertLibraryTrack({
+      identityKey: `track:${title}:${song}`,
+      title: song,
+      artistName: artist.name,
+    });
+    libraryStore.linkLibraryAlbumTrack({
+      albumId: album.id,
+      trackId: track.id,
+      trackNumber: index + 1,
+    });
+    libraryStore.upsertLibraryMediaFile({
+      trackId: track.id,
+      albumId: album.id,
+      source: "aurral",
+      path: `/music/${title}/${song}.flac`,
+      format: "flac",
+      available: true,
+    });
+    return track;
+  });
+  return { album, tracks };
+}
+
+const kept = addAlbum("Kept Album", ["One", "Two"]);
+const shared = addAlbum("Shared Album", ["Three", "Four"]);
+
+const albumNames = (user: ReturnType<typeof createUser>) =>
+  userLibrary
+    .runAsListener(user, () => subsonic.getAlbumList({ type: "alphabeticalByName" }, user))
+    .map((album) => album.name)
+    .sort();
+
+test("a listener sees only the albums they added", () => {
+  assert.deepEqual(albumNames(listener), []);
+  userLibrary.addToUserLibrary(listener, "album", kept.album.identity_key, "added");
+  assert.deepEqual(albumNames(listener), ["Kept Album"]);
+  assert.deepEqual(albumNames(other), []);
+});
+
+test("albums nobody claimed belong to the first admin", () => {
+  assert.deepEqual(albumNames(admin), ["Shared Album"]);
+});
+
+test("a starred song brings only that song of its album", () => {
+  db.prepare(
+    "INSERT INTO subsonic_stars (user_id, entity_kind, entity_key, created_at) VALUES (?, 'song', ?, ?)",
+  ).run(other.id, shared.tracks[0]!.identity_key, Date.now());
+  assert.deepEqual(albumNames(other), ["Shared Album"]);
+  const membership = userLibrary.getAlbumMembership(other, shared.album.id);
+  assert.equal(membership.wholeAlbum, false);
+  assert.deepEqual(membership.trackIds, [shared.tracks[0]!.id]);
+});
+
+test("work outside a listener scope still sees the whole Library", () => {
+  const names = subsonic
+    .getAlbumList({ type: "alphabeticalByName" }, listener)
+    .map((album) => album.name)
+    .sort();
+  assert.deepEqual(names, ["Kept Album", "Shared Album"]);
+  assert.equal(scope.currentUserLibraryScope(), null);
+});
+
+test("an admin who shows all music sees every album", () => {
+  userLibrary.setUserLibraryShowsAll(admin, true);
+  assert.deepEqual(albumNames(admin), ["Kept Album", "Shared Album"]);
+  userLibrary.setUserLibraryShowsAll(admin, false);
+  assert.deepEqual(albumNames(admin), ["Shared Album"]);
+});
+
+test("with separate Libraries off, everyone sees the whole Library", () => {
+  userLibrary.setUserLibrariesEnabled(false);
+  assert.deepEqual(albumNames(listener), ["Kept Album", "Shared Album"]);
+  userLibrary.setUserLibrariesEnabled(true);
+});
+
+test("removing an album takes it out of the listener's Library", () => {
+  userLibrary.removeFromUserLibrary(listener, "album", kept.album.identity_key);
+  assert.deepEqual(albumNames(listener), []);
+});
+
+test("the Library page lists only the signed-in listener's albums", async () => {
+  userLibrary.addToUserLibrary(listener, "album", kept.album.identity_key, "added");
+  const app = signedInAs(listener).route("/", api);
+  const response = await app.request("/library?kind=albums&pageSize=20");
+  assert.equal(response.status, 200);
+  const page = (await response.json()) as { items: { title?: string; name?: string }[] };
+  assert.deepEqual(
+    page.items.map((item) => item.title ?? item.name),
+    ["Kept Album"],
+  );
+});
+
+test("an album page shows every song, and the membership route says which are the listener's", async () => {
+  const app = signedInAs(other).route("/", api);
+  const page = await app.request(`/library?kind=tracks&pageSize=20&albumId=${shared.album.id}`);
+  assert.equal(page.status, 200);
+  const body = (await page.json()) as { items: { title: string }[] };
+  assert.deepEqual(body.items.map((track) => track.title).sort(), ["Four", "Three"]);
+
+  const membership = await app.request(`/library/my-library/albums/${shared.album.id}`);
+  assert.deepEqual(await membership.json(), {
+    inLibrary: true,
+    wholeAlbum: false,
+    trackIds: [shared.tracks[0]!.id],
+  });
+});
+
+test("adding and removing an album through the API changes what the listener lists", async () => {
+  const app = signedInAs(other).route("/", api);
+  const added = await app.request(`/library/my-library/albums/${kept.album.id}`, {
+    method: "POST",
+  });
+  assert.equal(added.status, 200);
+  assert.equal(((await added.json()) as { wholeAlbum: boolean }).wholeAlbum, true);
+  assert.deepEqual(albumNames(other), ["Kept Album", "Shared Album"]);
+  await app.request(`/library/my-library/albums/${kept.album.id}`, { method: "DELETE" });
+  assert.deepEqual(albumNames(other), ["Shared Album"]);
+});
+
+test("a song requested by recording MBID shows once the Library has it", () => {
+  userLibrary.addToUserLibrary(
+    other,
+    "recording",
+    "ABCDEF00-0000-4000-8000-000000000001",
+    "requested",
+  );
+  const recorded = addAlbum("Downloaded Later", ["Five"]);
+  db.prepare("UPDATE library_tracks SET mbid = ? WHERE id = ?").run(
+    "abcdef00-0000-4000-8000-000000000001",
+    recorded.tracks[0]!.id,
+  );
+  assert.ok(albumNames(other).includes("Downloaded Later"));
+  assert.ok(!albumNames(listener).includes("Downloaded Later"));
+});
+
+test("only an admin can turn on showing all music", async () => {
+  const app = signedInAs(listener).route("/", api);
+  const response = await app.request("/library/my-library/settings", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ showAll: true }),
+  });
+  assert.equal(response.status, 403);
+});
+
+test("Library search finds only the listener's music", async () => {
+  const app = signedInAs(listener).route("/", api);
+  const response = await app.request("/search/library?q=Album&limit=20");
+  assert.equal(response.status, 200);
+  const text = JSON.stringify(await response.json());
+  assert.ok(text.includes("Kept Album"));
+  assert.ok(!text.includes("Shared Album"));
+});

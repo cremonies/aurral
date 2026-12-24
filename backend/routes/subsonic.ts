@@ -72,6 +72,7 @@ import {
 import { logger } from "../services/logger.ts";
 import { getConnectConfig } from "../services/connect/connectStore.ts";
 import { asAppError } from "../../lib/errors.ts";
+import { runAsListener } from "../services/userLibrary/store.ts";
 
 const SUBSONIC_VERSION = "1.16.1";
 const SUBSONIC_NAMESPACE = "http://subsonic.org/restapi";
@@ -1032,19 +1033,40 @@ async function handleSubsonicRequest(c: Context<AppEnv>, requestedMethod: string
 
   const handler = SUBSONIC_HANDLERS[method];
   if (!handler) return fail(0, `Unsupported request: ${method}`);
-  return await handler({
-    c,
-    params,
-    format,
-    user,
-    method,
-    ok,
-    fail,
-    artistImageUrl,
-    albumImageUrl,
-    withImage,
-  });
+  const run = () =>
+    handler({
+      c,
+      params,
+      format,
+      user,
+      method,
+      ok,
+      fail,
+      artistImageUrl,
+      albumImageUrl,
+      withImage,
+    });
+  // Browsing shows the listener's own Library; playing, playlists and stars reach every song.
+  return await (SCOPED_SUBSONIC_METHODS.has(method) ? runAsListener(user, run) : run());
 }
+
+const SCOPED_SUBSONIC_METHODS = new Set([
+  "getalbumlist",
+  "getalbumlist2",
+  "getgenres",
+  "getsongsbygenre",
+  "getrandomsongs",
+  "getartists",
+  "getindexes",
+  "getartist",
+  "getalbum",
+  "getmusicdirectory",
+  "getsimilarsongs",
+  "getsimilarsongs2",
+  "gettopsongs",
+  "search2",
+  "search3",
+]);
 
 export default new Hono<AppEnv>()
   .basePath("/rest")

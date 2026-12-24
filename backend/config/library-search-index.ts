@@ -2,13 +2,20 @@ import type Database from "better-sqlite3";
 import { searchDocument, searchKey } from "../../lib/searchText.ts";
 import { genreNameSql } from "./library-genre-index.ts";
 import { effectivePlayableGenresCteSql } from "../services/libraryQuery/effectiveGenres.ts";
+import { splitSourceFilter } from "../services/userLibrary/scope.ts";
 
 const SEARCH_INDEX_VERSION = "6";
 const GENRE_STATS_SETTING_PREFIX = "libraryGenreStats:";
 
-const genreMediaFilter = (sourceFilter: string | null, availableOnly: boolean) => {
+const genreMediaFilter = (scopedSourceFilter: string | null, availableOnly: boolean) => {
   const filters: string[] = [];
   const parameters: string[] = [];
+  const { base: sourceFilter, userId } = splitSourceFilter(scopedSourceFilter);
+  if (userId != null) {
+    filters.push(
+      `track_id IN (SELECT track_id FROM user_library_visible_tracks WHERE user_id = ${userId})`,
+    );
+  }
   if (sourceFilter === "local") {
     filters.push("source IN ('aurral', 'readonly')");
   } else if (sourceFilter?.startsWith("friend:")) {

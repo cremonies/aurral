@@ -102,6 +102,7 @@ import {
   type LibraryUser,
   type MonitoredAcquireGuard,
 } from "./shared.ts";
+import { addToUserLibrary, albumKeyForId } from "../userLibrary/store.ts";
 
 type AlbumSummary = ReturnType<typeof summarizeAlbumRecord>;
 type SkippedAlbumAdd = { status: "skipped" };
@@ -1265,6 +1266,20 @@ export async function addAlbum(
   releaseGroupMbid: string,
   albumName: string,
   options: AlbumAddOptions = {},
+): Promise<AlbumAddResult> {
+  const result = await addAlbumOnce(artistId, releaseGroupMbid, albumName, options);
+  // Every listener who asks for an album gets it in their Library, also when it was already here.
+  if (options.user && "id" in result) {
+    addToUserLibrary(options.user, "album", albumKeyForId(Number(result.id)), "requested");
+  }
+  return result;
+}
+
+async function addAlbumOnce(
+  artistId: string | number,
+  releaseGroupMbid: string,
+  albumName: string,
+  options: AlbumAddOptions,
 ): Promise<AlbumAddResult> {
   const albumKey = releaseGroupMbid.trim().toLowerCase();
   if (!albumKey) return addAlbumUnmonitored(artistId, releaseGroupMbid, albumName, options);

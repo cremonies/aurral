@@ -1,4 +1,5 @@
 import { albumIsMonitored } from "../albumOwnership.ts";
+import { splitSourceFilter, userVisibleTrackSql } from "../userLibrary/scope.ts";
 import { monitoredTrackAnywhereCondition, monitoredTrackCondition } from "../monitoring.ts";
 import type { LibraryArtistsRow } from "../../db/rows.ts";
 import type { LibraryStatus } from "../../../lib/libraryStatus.ts";
@@ -90,8 +91,10 @@ export const TRACK_PLAY_COUNT = `COALESCE((SELECT SUM(pts.play_count)
       WHERE play_link.track_id = track.id
     )), 0)`;
 
-const friendLibraryIdOf = (sourceFilter: string | null) =>
-  sourceFilter?.startsWith("friend:") ? sourceFilter.slice("friend:".length) : null;
+const friendLibraryIdOf = (sourceFilter: string | null) => {
+  const { base } = splitSourceFilter(sourceFilter);
+  return base?.startsWith("friend:") ? base.slice("friend:".length) : null;
+};
 
 const ARTIST_ADDED_FALLBACK = `CASE WHEN json_valid(artist.metadata_json)
         THEN unixepoch(json_extract(artist.metadata_json, '$.added'), 'subsec') * 1000
@@ -190,9 +193,12 @@ function friendMediaExists(
   kind: string,
   friendId: string,
   availableOnly: LibraryAvailability,
+  userId: number | null,
 ): PageSql {
   const availableSql =
-    availableOnly === true || availableOnly === LIBRARY_VIEW ? " AND page_media.available = 1" : "";
+    (availableOnly === true || availableOnly === LIBRARY_VIEW
+      ? " AND page_media.available = 1"
+      : "") + (userId == null ? "" : ` AND ${userVisibleTrackSql("page_media", userId)}`);
   if (kind === "artists") {
     return {
       sql: `artist.id IN (
@@ -313,7 +319,9 @@ export const pageMediaExists = (
   availableOnly: LibraryAvailability,
 ): PageSql => {
   const friendId = friendLibraryIdOf(sourceFilter);
-  if (friendId) return friendMediaExists(kind, friendId, availableOnly);
+  if (friendId) {
+    return friendMediaExists(kind, friendId, availableOnly, splitSourceFilter(sourceFilter).userId);
+  }
   if (sourceFilter === null) {
     const rollup = rollupPageMediaExists(kind, availableOnly);
     if (rollup) return rollup;

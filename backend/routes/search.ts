@@ -20,6 +20,7 @@ import {
 import { getMadeForYou } from "../services/discovery/browsePlaylists.ts";
 import { asAppError } from "../../lib/errors.ts";
 import { errorStatus } from "./shared/errorStatus.ts";
+import { userLibraryScope } from "../middleware/userLibraryScope.ts";
 
 const text = v.optional(v.string());
 const missingQuery = { error: "q parameter is required" };
@@ -38,6 +39,7 @@ const catalogQuery = v.object({
 
 export default new Hono<AppEnv>()
   .basePath("/search")
+  .use(userLibraryScope)
   .get("/", validate("query", catalogQuery), async (c) => {
     try {
       const {

@@ -9,10 +9,14 @@ import libraryIndex from "./handlers/libraryIndex.ts";
 import matches from "./handlers/matches.ts";
 import misc from "./handlers/misc.ts";
 import monitoring from "./handlers/monitoring.ts";
+import myLibrary from "./handlers/myLibrary.ts";
+import { userLibraryScope } from "../../middleware/userLibraryScope.ts";
 import radio from "./handlers/radio.ts";
 import tracks from "./handlers/tracks.ts";
 
 export default new Hono<AppEnv>()
+  .use("/library/*", userLibraryScope)
+  .route("/", myLibrary)
   .route("/", libraryIndex)
   .route("/", artwork)
   .route("/", artists)

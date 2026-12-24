@@ -108,6 +108,7 @@ import {
   getCustomArtworkRevision,
   getLibraryCustomArtworkMaps,
 } from "./customArtworkService.ts";
+import { keepForStarringListeners } from "./userLibrary/store.ts";
 
 const LIBRARY_IMAGE_PROFILE = "library";
 
@@ -2095,6 +2096,7 @@ export async function keepStarredFlowSongs(flowId: string) {
     if (!id || !downloadTracker.setDone(id, finalPath, job.albumName)) {
       throw new Error("Could not keep a favorite song");
     }
+    keepForStarringListeners(song.identityKey);
   }
 }
 

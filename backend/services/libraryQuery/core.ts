@@ -21,6 +21,11 @@ import {
   onLibraryManagementChange,
 } from "../libraryManagementStore.ts";
 import {
+  splitSourceFilter,
+  userVisibleTrackSql,
+  withUserLibraryScope,
+} from "../userLibrary/scope.ts";
+import {
   indexedGenresSelectSql,
   toIndexedEntityGenres,
   type IndexedEntityGenres,
@@ -290,13 +295,20 @@ export const parseSources = (value: string | null): string[] =>
     .filter(Boolean)
     .sort();
 
-export function normalizeSource(source: unknown): string | null {
+function normalizeBaseSource(source: unknown): string | null {
   const raw = String(source || "").trim();
   const value = raw.toLowerCase();
   if (!value || value === "all") return null;
   if (SOURCES.has(value)) return value;
   if (FRIEND_SOURCE_PATTERN.test(raw)) return `friend:${raw.slice("friend:".length)}`;
   throw new Error(`Unsupported library source: ${value}`);
+}
+
+// Inside a per-user Library scope the filter also names the listener (see userLibrary/scope.ts).
+export function normalizeSource(source: unknown): string | null {
+  return withUserLibraryScope(
+    normalizeBaseSource(splitSourceFilter(source ? String(source) : null).base),
+  );
 }
 
 export function normalizePositiveIds(values: unknown): number[] {
@@ -319,6 +331,21 @@ export function mediaSourcePredicate(
   sourceFilter: string | null,
   alias = "media",
   unaryPlus = false,
+): { sql: string | null; parameters: string[] } {
+  const { base, userId } = splitSourceFilter(sourceFilter);
+  const predicate = baseMediaSourcePredicate(base, alias, unaryPlus);
+  if (userId == null) return predicate;
+  const userSql = userVisibleTrackSql(alias, userId);
+  return {
+    sql: predicate.sql ? `${predicate.sql} AND ${userSql}` : userSql,
+    parameters: predicate.parameters,
+  };
+}
+
+function baseMediaSourcePredicate(
+  sourceFilter: string | null,
+  alias: string,
+  unaryPlus: boolean,
 ): { sql: string | null; parameters: string[] } {
   if (!sourceFilter) return { sql: null, parameters: [] };
   const col = unaryPlus ? `+${alias}.source` : `${alias}.source`;
@@ -351,6 +378,14 @@ export function appendMediaScope(
 }
 
 export function mediaSourceLiteral(sourceFilter: string | null, alias = "media"): string | null {
+  const { base, userId } = splitSourceFilter(sourceFilter);
+  const baseSql = baseMediaSourceLiteral(base, alias);
+  if (userId == null) return baseSql;
+  const userSql = userVisibleTrackSql(alias, userId);
+  return baseSql ? `${baseSql} AND ${userSql}` : userSql;
+}
+
+function baseMediaSourceLiteral(sourceFilter: string | null, alias: string): string | null {
   if (!sourceFilter) return null;
   if (sourceFilter === "local") return `${alias}.source IN ('aurral', 'readonly')`;
   if (sourceFilter.startsWith("friend:")) {
