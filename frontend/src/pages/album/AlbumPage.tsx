@@ -8,6 +8,7 @@ import { AlertCircle, DownloadCloud, EyeOff, Share } from "../../components/icon
 import { DotLoader } from "../../components/DotLoader";
 import { FriendDot } from "../../components/FriendSourceDot";
 import TooltipButton from "../../components/TooltipButton";
+import { MyLibraryAlbumButton, useMyLibraryAlbum } from "./MyLibraryAlbum";
 import { formatReleaseWait, isAwaitingRelease } from "../../utils/albumStatus.ts";
 import { AlbumDownloadStatus, AlbumEditionNote } from "../../components/AlbumDownloadStatus";
 import ReleaseWaitBadge from "../../components/ReleaseWaitBadge";
@@ -844,7 +845,13 @@ function AlbumHeaderActions({
     <>
       <CollectionPlayButtons {...playProps} />
       {libraryAlbum ? (
-        <FavoriteButton label={title || "album"} {...actions.favoriteFor("album", libraryAlbum)} />
+        <>
+          <FavoriteButton
+            label={title || "album"}
+            {...actions.favoriteFor("album", libraryAlbum)}
+          />
+          <MyLibraryAlbumButton albumId={libraryAlbum.id} title={title} />
+        </>
       ) : (
         <AlbumFavoriteButton
           id={releaseGroupMbid}
@@ -1512,6 +1519,7 @@ function useAlbumPresentation(params: {
     playlists: lib.actions,
   });
   const friendCtx = useAlbumFriendContext(lib.isPreviewLibrary, lib.libraryAlbum, albumTracks);
+  const myLibrary = useMyLibraryAlbum(lib.libraryAlbum);
   const rows = groupAlbumEntries(entries, sections, albumGroups.groups, computeEntryDurationMs, {
     pluginId: albumGroups.pluginId,
     isPlayable: (entry) => Boolean(entry.libraryTrack && firstAvailableFile(entry.libraryTrack)),
@@ -1521,27 +1529,32 @@ function useAlbumPresentation(params: {
       );
       if (tracks.length) lib.actions.playTracks(tracks);
     },
-  }).map(({ entry, section, override }) => ({
-    ...buildAlbumTrackRow({
+  }).map(({ entry, section, override }) =>
+    myLibrary.markRow(
+      {
+        ...buildAlbumTrackRow({
+          entry,
+          section,
+          libraryAlbum: lib.libraryAlbum,
+          libraryArtist: lib.libraryArtist,
+          albumTracks,
+          albumFriend: friendCtx.albumFriend,
+          connectedFriendsById: friendCtx.connectedFriendsById,
+          actions: lib.actions,
+          preview,
+          releaseRows,
+          getQueueItems: params.getQueueItems,
+          playbackSource,
+          previewRelease: rel.editions.previewRelease,
+          tracksPlaceholder,
+          splitEditions,
+          creditFor,
+        }),
+        ...override,
+      },
       entry,
-      section,
-      libraryAlbum: lib.libraryAlbum,
-      libraryArtist: lib.libraryArtist,
-      albumTracks,
-      albumFriend: friendCtx.albumFriend,
-      connectedFriendsById: friendCtx.connectedFriendsById,
-      actions: lib.actions,
-      preview,
-      releaseRows,
-      getQueueItems: params.getQueueItems,
-      playbackSource,
-      previewRelease: rel.editions.previewRelease,
-      tracksPlaceholder,
-      splitEditions,
-      creditFor,
-    }),
-    ...override,
-  }));
+    ),
+  );
 
   return {
     albumTracks,

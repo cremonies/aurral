@@ -59,6 +59,13 @@ import {
   resolveLibraryReferenceIds,
 } from "./scoped.ts";
 import { getLibraryArtistPage, searchTermsSql, type LibraryArtist } from "./subsonicPages.ts";
+import { splitSourceFilter } from "../userLibrary/scope.ts";
+
+// Friend-only fast paths read media directly, so a per-user scope takes the general path instead.
+const unscopedFriendId = (sourceFilter: string | null) =>
+  sourceFilter?.startsWith("friend:") && splitSourceFilter(sourceFilter).userId == null
+    ? sourceFilter.slice("friend:".length)
+    : null;
 
 type EntityPageKind = "artists" | "albums" | "tracks";
 
@@ -888,7 +895,7 @@ function queryFastNewestAlbumIds({
   offset: number;
 }): number[] | null {
   const needed = offset + limit;
-  if (needed > 1000 || sourceFilter?.startsWith("friend:")) return null;
+  if (needed > 1000 || splitSourceFilter(sourceFilter).base?.startsWith("friend:")) return null;
   const hasNullAlbumMedia = Boolean(
     db
       .prepare<[], { found: number }>(
@@ -1867,8 +1874,8 @@ function sampleHomeRandomAlbumIds(sourceFilter: string | null, limit: number): n
 
 function queryHomeReleasedAlbumIds(sourceFilter: string | null, limit: number): number[] {
   let dated: number[];
-  if (sourceFilter?.startsWith("friend:")) {
-    const friendId = sourceFilter.slice("friend:".length);
+  const friendId = unscopedFriendId(sourceFilter);
+  if (friendId) {
     dated = db
       .prepare<[string, number], { page_id: number }>(
         `WITH friend_albums AS (
@@ -1933,8 +1940,8 @@ function collectDistinctAlbumIds(
 }
 
 function queryHomeNewestAlbumIds(sourceFilter: string | null, limit: number): number[] {
-  if (sourceFilter?.startsWith("friend:")) {
-    const friendId = sourceFilter.slice("friend:".length);
+  const friendId = unscopedFriendId(sourceFilter);
+  if (friendId) {
     const rows = db
       .prepare<[string], { album_id: number }>(
         `SELECT album_id

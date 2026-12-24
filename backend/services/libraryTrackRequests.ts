@@ -17,6 +17,7 @@ import { keepInLibrary } from "./playlists/playlistLibrary.ts";
 import { downloadWorker } from "./downloadJobs/downloadWorker.ts";
 import { reuseTrackForPlaylist } from "./downloadJobs/fileReuse.ts";
 import { libraryManager } from "./libraryManager.ts";
+import { addToUserLibrary, trackKeyForId } from "./userLibrary/store.ts";
 
 export function libraryDownloadIssues(
   user: RequestUser,
@@ -176,6 +177,21 @@ function isTrackAlreadyOwned(track: DownloadTrackInput, automatic: boolean) {
   });
 }
 
+// The listener who asks for a song gets it in their Library: by Library id when Aurral has
+// it, and by recording MBID so a song that is still downloading arrives there too.
+function rememberRequestedTrack(
+  user: QueueHistoryUser | null,
+  track: DownloadTrackInput,
+  libraryTrackId: unknown,
+) {
+  if (!user) return;
+  const id = Number(libraryTrackId);
+  if (Number.isSafeInteger(id) && id > 0) {
+    addToUserLibrary(user, "track", trackKeyForId(id), "requested");
+  }
+  if (track.trackMbid) addToUserLibrary(user, "recording", track.trackMbid, "requested");
+}
+
 // Asking for a track is the user's way to want it again, so it also clears an
 // exclusion left by deleting it. An automatic request from artist monitoring
 // leaves exclusions and tracks the Library already lists alone.
@@ -190,6 +206,7 @@ export async function requestLibraryTrack(
   const automatic = options.automatic === true;
   const user = options.user ?? null;
   if (!automatic) {
+    rememberRequestedTrack(user, track, options.libraryTrackId);
     keepInLibrary(track);
     clearTrackMonitoringExclusion({
       mbid: track.trackMbid,

@@ -6436,6 +6436,12 @@ textarea:disabled {
   color: var(--aurral-accent);
 }
 
+.native-library-track.is-not-mine,
+.native-library-track.is-not-mine .native-library-track__title > span,
+.native-library-track.is-not-mine .native-library-track__link {
+  color: var(--aurral-text-subtle);
+}
+
 .track-download-detail {
   display: inline-flex;
   max-width: 100%;

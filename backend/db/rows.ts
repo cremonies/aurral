@@ -906,6 +906,24 @@ export interface UserIdentitiesRow {
   linked_at: number;
 }
 
+export interface UserLibraryItemsRow {
+  user_id: number;
+  entity_kind: string;
+  entity_key: string;
+  origin: string;
+  created_at: number;
+}
+
+export interface UserLibraryRevisionRow {
+  id: number;
+  revision: number;
+}
+
+export interface UserLibrarySettingsRow {
+  user_id: number;
+  show_all: number;
+}
+
 export interface UsersRow {
   id: number;
   username: string;

@@ -176,6 +176,8 @@ export type TrackListRow = TrackPlayback & {
   trailing?: ReactNode;
   active?: boolean;
   missing?: boolean;
+  // In the Library, but not in the listener's own Library (separate Libraries).
+  notMine?: boolean;
   popular?: boolean;
   status?: { label: string; kind: "active" | "queued" | "missing" } | null;
   titleLink?: { to: To; state?: unknown } | null;
@@ -387,6 +389,7 @@ function buildTrackRowClassName(
     row.active ? "is-active" : "",
     isFlashed ? "is-search-focused" : "",
     trackAvailabilityClass(row),
+    row.notMine ? "is-not-mine" : "",
   ]
     .filter(Boolean)
     .join(" ");
