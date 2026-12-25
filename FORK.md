@@ -11,11 +11,14 @@ off, Aurral behaves exactly like upstream.
 A listener's Library holds:
 
 - albums and songs they requested (Add to Library, album requests, flow tracks they kept)
-- albums they added with **Add to my Library** on an album page
+- albums they added with **Add to my Library** on an album page, and songs they added one by
+  one (song menu, or select several songs and use the selection bar)
+- the music of artists they follow: what was already on the server when they followed, and
+  every release the server downloads for that artist afterwards
 - songs and albums they starred
 - songs in their own static playlists and playlists shared with them (not smart playlists)
 - for the first admin: music from before this feature, and albums nobody has claimed
-  (music scanned in from folders, followed-artist downloads)
+  (music scanned in from folders), and artists followed before this feature
 
 Library pages, search, Library radio and queues, and Subsonic browsing (artists, album lists,
 random songs, genres, search, top songs, similar songs) show only that music. An album page
@@ -25,6 +28,20 @@ Playing, playlists, stars, downloads and file reuse still see the whole Library,
 another listener already has is never downloaded again.
 
 Admins can turn on **Show all music to me** to see everything.
+
+## Finding music already on the server
+
+Search has an **On this server** section: albums and songs other listeners have that aren't in
+your Library yet. **+** adds them without downloading anything. Admins can turn this off for
+listeners with **Listeners can see the whole server**.
+
+## Following artists
+
+Each listener follows artists on their own, with their own watch rules. The server watches an
+artist while at least one listener follows it, using the widest of the followers' rules
+(any back catalogue choice, release types, edition and top-track count combined), so each
+release downloads once. Unfollowing takes only you off the list; the artist stops being
+watched when the last follower leaves. Albums stay in your Library after you unfollow.
 
 A flow's **Library** source picks artists from the flow owner's Library.
 
@@ -40,15 +57,20 @@ A flow's **Library** source picks artists from the flow owner's Library.
 - `backend/middleware/userLibraryScope.ts` and the Subsonic dispatcher choose which reads run
   inside the scope.
 - `backend/services/userLibrary/store.ts`: membership, settings, cache refresh.
+- `backend/services/userLibrary/follows.ts`: per-listener follows (`user_artist_follows`),
+  combined rules, and filing new releases into followers' Libraries. Hooked into
+  `services/library/monitoring.ts` (`addArtist`, `setArtistMonitoring`,
+  `acquireSingleRelease`) and the artist monitoring GET route.
+- `backend/services/userLibrary/serverSearch.ts`: `/api/search/server`.
 - `backend/routes/library/handlers/myLibrary.ts`: `/api/library/my-library/*`.
 - Frontend: `MyLibraryGroup.tsx` (settings), `pages/album/MyLibraryAlbum.tsx` (album button,
-  greyed songs).
+  greyed songs, song menu and selection items), `pages/OnThisServer.tsx` (search section).
 
 ## Keeping up with upstream
 
 Rebase on `lklynet/aurral` `main`. Conflicts are most likely in `libraryQuery/core.ts`,
-`libraryQuery/pageSql.ts`, `libraryQuery/libraryPage.ts`, `routes/subsonic.ts` and
-`pages/album/AlbumPage.tsx`. After a rebase run `pnpm run check`, `pnpm test` and
+`libraryQuery/pageSql.ts`, `libraryQuery/libraryPage.ts`, `routes/subsonic.ts`,
+`services/library/monitoring.ts` and `pages/album/AlbumPage.tsx`. After a rebase run `pnpm run check`, `pnpm test` and
 `.tests/library/user-library-scope.test.ts`. New upstream reads that bypass
 `normalizeSource()` would show every listener's music; the scope test is the place to add
 a case for them.

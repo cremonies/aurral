@@ -243,3 +243,88 @@ test("search lists music on the server that isn't the listener's yet", async () 
   assert.deepEqual((await search()).albums, []);
   userLibrary.setListenersCanSeeServer(true);
 });
+
+test("following is per listener: the server watches the widest rules until the last one leaves", async () => {
+  const follows = await import("../../backend/services/userLibrary/follows.ts");
+  const mbid = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+  const followed = libraryStore.upsertLibraryArtist({
+    identityKey: "artist:followed",
+    mbid,
+    name: "Followed Artist",
+  });
+  const old = libraryStore.upsertLibraryAlbum({
+    identityKey: "album:followed-old",
+    artistId: followed.id,
+    title: "Old Record",
+    albumArtist: followed.name,
+  });
+  const rules = (overrides: Partial<Parameters<typeof follows.combineRules>[0][number]>) => ({
+    catalog: "none" as const,
+    sinceYear: null,
+    latestCount: 1,
+    newReleases: false,
+    types: ["album"],
+    extraTypes: [],
+    edition: "standard" as const,
+    topTracks: 0,
+    ...overrides,
+  });
+
+  const first = follows.followArtist(listener, mbid, {
+    useDefault: false,
+    rules: rules({ newReleases: true }),
+  });
+  assert.equal(first?.useDefault, false);
+  assert.ok(
+    db
+      .prepare("SELECT 1 FROM user_library_items WHERE user_id = ? AND entity_key = ?")
+      .get(listener.id, old.identity_key),
+    "music already on the server joins the new follower's Library",
+  );
+
+  const both = follows.followArtist(other, mbid, {
+    useDefault: false,
+    rules: rules({ catalog: "all", types: ["ep"], topTracks: 5 }),
+  });
+  assert.deepEqual(both?.rules, {
+    ...rules({ catalog: "all", newReleases: true, types: ["album", "ep"], topTracks: 5 }),
+  });
+
+  follows.addReleaseForFollowers(mbid, "album:new-release");
+  const holders = db
+    .prepare<[string], { user_id: number }>(
+      "SELECT user_id FROM user_library_items WHERE entity_key = ? ORDER BY user_id",
+    )
+    .all("album:new-release")
+    .map((row) => row.user_id);
+  assert.deepEqual(holders, [listener.id, other.id]);
+
+  const left = follows.followArtist(listener, mbid, null);
+  assert.deepEqual(left?.rules?.types, ["ep"], "the other follower keeps the artist watched");
+  assert.equal(follows.personalMonitoring(listener, mbid, { monitored: true }).monitored, false);
+  assert.equal(follows.personalMonitoring(other, mbid, { monitored: true }).monitored, true);
+  assert.equal(follows.followArtist(other, mbid, null), null, "nobody follows: stop watching");
+});
+
+test("page totals and artist lists change as soon as a listener adds or removes music", async () => {
+  const app = signedInAs(other).route("/", api);
+  const read = async (kind: string) =>
+    (await (await app.request(`/library?kind=${kind}&pageSize=20`)).json()) as {
+      total: number;
+      items: { title?: string; name?: string }[];
+    };
+  const before = await read("albums");
+  const artistsBefore = (await read("artists")).items.map((item) => item.name);
+  userLibrary.addToUserLibrary(other, "album", kept.album.identity_key, "added");
+  const after = await read("albums");
+  assert.equal(after.total, before.total + 1);
+  assert.ok(after.items.some((item) => (item.title ?? item.name) === "Kept Album"));
+  const artistsAfter = (await read("artists")).items.map((item) => item.name);
+  assert.ok(artistsAfter.length >= artistsBefore.length);
+  userLibrary.removeFromUserLibrary(other, "album", kept.album.identity_key);
+  assert.equal((await read("albums")).total, before.total);
+  assert.deepEqual(
+    (await read("artists")).items.map((item) => item.name),
+    artistsBefore,
+  );
+});

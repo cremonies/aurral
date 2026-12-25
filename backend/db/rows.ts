@@ -896,6 +896,14 @@ export interface TrendingChartsRow {
   data: string;
 }
 
+export interface UserArtistFollowsRow {
+  user_id: number;
+  artist_mbid: string;
+  use_default: number;
+  rules_json: string | null;
+  created_at: number;
+}
+
 export interface UserIdentitiesRow {
   id: number;
   user_id: number;
