@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Plus } from "../../components/icons";
+import { Check, Minus, Plus } from "../../components/icons";
+import type { LibraryMenuItem } from "../../components/LibraryItemMenu";
+import type { MusicMenu } from "../../components/MusicItemMenu";
+import type { SelectionMenu, TrackListRow } from "../../components/TrackList";
+import { useToast } from "../../contexts/ToastContext";
 import { DotLoader } from "../../components/DotLoader";
 import TooltipButton from "../../components/TooltipButton";
 import {
   albumMembershipQueryOptions,
   myLibrarySettingsQueryOptions,
   setAlbumInMyLibrary,
+  setTracksInMyLibrary,
 } from "../../utils/api/endpoints/myLibrary.ts";
 
 // With separate Libraries, an album page lists every song of the album and greys out the
@@ -22,19 +27,76 @@ export function useMyLibraryAlbum(album: AlbumRef) {
     ...albumMembershipQueryOptions(albumId),
     enabled: active && albumId != null,
   });
+  const { showError } = useToast();
   const data = active ? membership.data : undefined;
   const mine = new Set(data?.trackIds ?? []);
+  const isNotMine = (trackId: number | string | null | undefined) =>
+    Boolean(data && !data.wholeAlbum && trackId != null && !mine.has(Number(trackId)));
+
+  const change = (trackIds: number[], inLibrary: boolean) => {
+    void setTracksInMyLibrary(trackIds, inLibrary).catch(() =>
+      showError(inLibrary ? "Couldn't add to your Library" : "Couldn't remove from your Library"),
+    );
+  };
+
+  // One menu entry for a song or a selection: add the songs that aren't the listener's yet,
+  // or take theirs out.
+  const menuItem = (trackIds: number[]): LibraryMenuItem | null => {
+    if (!data || !trackIds.length) return null;
+    const missing = trackIds.filter((id) => isNotMine(id));
+    if (missing.length) {
+      return {
+        id: "my-library-add",
+        label: "Add to my Library",
+        icon: Plus,
+        onSelect: () => change(missing, true),
+      };
+    }
+    return {
+      id: "my-library-remove",
+      label: "Remove from my Library",
+      icon: Minus,
+      onSelect: () => change(trackIds, false),
+    };
+  };
+
   return {
     active,
     membership: data,
-    isNotMine: (trackId: number | string | null | undefined) =>
-      Boolean(data && !data.wholeAlbum && trackId != null && !mine.has(Number(trackId))),
-    markRow: <Row extends object>(row: Row, entry: EntryRef) => {
+    isNotMine,
+    markRow: <Row extends Pick<TrackListRow, "menu">>(row: Row, entry: EntryRef): Row => {
       const trackId = entry.libraryTrack?.id;
-      return data && !data.wholeAlbum && trackId != null && !mine.has(Number(trackId))
-        ? { ...row, notMine: true }
-        : row;
+      const item = trackId == null ? null : menuItem([Number(trackId)]);
+      if (!item) return row;
+      const items = [...(row.menu?.items ?? []), { ...item, separatorBefore: true }];
+      return {
+        ...row,
+        ...(isNotMine(trackId) && { notMine: true }),
+        menu: { ...row.menu, items },
+      };
     },
+    // Adds the entry to the menu a selection already has.
+    selectionMenu: (menu: MusicMenu | null, trackIds: number[]): MusicMenu | null => {
+      const item = menuItem(trackIds);
+      if (!item) return menu;
+      return { ...menu, items: [...(menu?.items ?? []), { ...item, separatorBefore: true }] };
+    },
+  };
+}
+
+// Selecting songs on an album page also offers adding them to, or taking them out of, the
+// listener's Library.
+export function withMyLibrarySelection(
+  base: SelectionMenu,
+  entries: ({ key: string } & EntryRef)[],
+  myLibrary: ReturnType<typeof useMyLibraryAlbum>,
+): SelectionMenu {
+  return (keys, retain) => {
+    const wanted = new Set(keys.map(String));
+    const trackIds = entries.flatMap((entry) =>
+      wanted.has(entry.key) && entry.libraryTrack ? [Number(entry.libraryTrack.id)] : [],
+    );
+    return myLibrary.selectionMenu(base(keys, retain), trackIds);
   };
 }
 

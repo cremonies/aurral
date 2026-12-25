@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { myLibraryClient } from "../clients/libraryMyLibrary.ts";
+import { searchClient } from "../clients/search.ts";
 import { queryClient, queryKeys } from "../../../queryClient.ts";
 import { invalidateLibraryViews } from "./library.ts";
 
@@ -8,7 +9,20 @@ import { invalidateLibraryViews } from "./library.ts";
 export const myLibraryKeys = {
   settings: ["my-library", "settings"] as const,
   album: (albumId: string | number) => ["my-library", "album", String(albumId)] as const,
+  server: (query: string) => ["my-library", "server", query] as const,
 };
+
+// Other listeners' music that matches a search, for adding to your own Library.
+export const serverSearchQueryOptions = (query: string, enabled: boolean) =>
+  queryOptions({
+    queryKey: myLibraryKeys.server(query),
+    queryFn: ({ signal }) =>
+      parseResponse(
+        searchClient.server.$get({ query: { q: query, limit: "12" } }, { init: { signal } }),
+      ),
+    enabled: enabled && Boolean(query.trim()),
+    staleTime: 30_000,
+  });
 
 export const myLibrarySettingsQueryOptions = () =>
   queryOptions({
@@ -38,7 +52,11 @@ const refreshAfterChange = () =>
     queryClient.invalidateQueries({ queryKey: ["my-library"] }),
   ]);
 
-export async function updateMyLibrarySettings(json: { enabled?: boolean; showAll?: boolean }) {
+export async function updateMyLibrarySettings(json: {
+  enabled?: boolean;
+  showAll?: boolean;
+  serverSearch?: boolean;
+}) {
   const settings = await parseResponse(myLibraryClient.settings.$put({ json }));
   queryClient.setQueryData(myLibraryKeys.settings, settings);
   await refreshAfterChange();
@@ -55,4 +73,13 @@ export async function setAlbumInMyLibrary(albumId: string | number, inLibrary: b
   queryClient.setQueryData(myLibraryKeys.album(albumId), membership);
   await refreshAfterChange();
   return membership;
+}
+
+export async function setTracksInMyLibrary(trackIds: number[], inLibrary: boolean) {
+  if (!trackIds.length) return { changed: 0 };
+  const result = await parseResponse(
+    myLibraryClient.tracks.$put({ json: { trackIds, inLibrary } }),
+  );
+  await refreshAfterChange();
+  return result;
 }
