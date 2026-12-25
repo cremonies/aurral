@@ -36,6 +36,12 @@ import { getNormalizedText, selectAlbumRelease } from "../providers/metadataRank
 import { isSilenceTrack } from "../trackMatching/titleText.ts";
 import { addArtistCore, addMonitoredAlbum } from "./acquisition.ts";
 import {
+  addReleaseForFollowers,
+  personalMonitoring,
+  serverFollowRequest,
+} from "../userLibrary/follows.ts";
+import { albumKeyForId } from "../userLibrary/store.ts";
+import {
   albumWantsExpandedEdition,
   canAcquireMonitoredAlbum,
   libraryAlbumForReference,
@@ -441,7 +447,8 @@ export async function addArtist(
   if (isLibraryFailure(artist) || options.albumOnly) return artist;
   const resolved = resolveMonitoringRequest(options.monitoring);
   if (isLibraryFailure(resolved)) return resolved;
-  return resolved.request ? applyMonitoring(mbid, resolved.request) : artist;
+  const request = serverFollowRequest(options.user, mbid, resolved.request);
+  return request ? applyMonitoring(mbid, request) : artist;
 }
 
 async function ensureArtistForMonitoring(
@@ -467,14 +474,19 @@ export async function setArtistMonitoring(
   const artist = libraryArtistFallback(mbid);
   const resolved = resolveMonitoringRequest(options.monitoring);
   if (isLibraryFailure(resolved)) return resolved;
-  if (!resolved.request && !artist?.managed) {
-    return { ...(artist ?? { mbid }), monitored: false as const };
+  const request = serverFollowRequest(options.user, mbid, resolved.request);
+  if (!request && !artist?.managed) {
+    return personalMonitoring(options.user, mbid, {
+      ...(artist ?? { mbid }),
+      monitored: false as const,
+    });
   }
   if (!artist) {
     const created = await ensureArtistForMonitoring(mbid, options.artistName, options.user ?? null);
     if (isLibraryFailure(created)) return created;
   }
-  return applyMonitoring(mbid, resolved.request);
+  const result = await applyMonitoring(mbid, request);
+  return isLibraryFailure(result) ? result : personalMonitoring(options.user, mbid, result);
 }
 
 export async function previewArtistMonitoring(
@@ -616,6 +628,7 @@ async function acquireSingleRelease(
       });
       return { releaseGroupId: release.id, status: "failed" };
     }
+    if ("id" in album) addReleaseForFollowers(artistMbid, albumKeyForId(Number(album.id)));
     return {
       releaseGroupId: release.id,
       status: "albumStatus" in album ? album.albumStatus.status : album.status,

@@ -134,6 +134,14 @@ export function initializeUserLibraries(db: Database.Database) {
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       show_all INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS user_artist_follows (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      artist_mbid TEXT NOT NULL,
+      use_default INTEGER NOT NULL DEFAULT 1,
+      rules_json TEXT,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, artist_mbid)
+    );
     CREATE TABLE IF NOT EXISTS user_library_revision (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       revision INTEGER NOT NULL

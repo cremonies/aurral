@@ -9,6 +9,7 @@ import { validate } from "../../../middleware/validate.ts";
 import { logger } from "../../../services/logger.ts";
 import { getLibraryArtistProjection } from "../../../services/libraryQueryService.ts";
 import { artistQueueTracks } from "../../../services/queueTracks.ts";
+import { personalMonitoring } from "../../../services/userLibrary/follows.ts";
 import { asAppError } from "../../../../lib/errors.ts";
 import { isErrorStatus, isFailure } from "../../shared/errorStatus.ts";
 
@@ -59,7 +60,10 @@ export default new Hono<AppEnv>()
     try {
       const mbid = c.req.param("mbid");
       if (!UUID_REGEX.test(mbid)) return c.json({ error: "Invalid MBID format" }, 400);
-      return c.json(libraryManager.getArtistMonitoring(mbid), 200);
+      return c.json(
+        personalMonitoring(c.var.user, mbid, libraryManager.getArtistMonitoring(mbid)),
+        200,
+      );
     } catch (error) {
       return c.json(
         { error: "Failed to read artist monitoring", message: asAppError(error)?.message },
