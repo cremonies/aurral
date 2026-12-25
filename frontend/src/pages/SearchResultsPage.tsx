@@ -26,6 +26,7 @@ import SearchArtistResults from "../components/SearchArtistResults";
 import SearchLabelResults from "../components/SearchLabelResults";
 import { buildSearchSections } from "../utils/searchNavigation";
 import SearchUnifiedResults, { hasUnifiedResults } from "./SearchUnifiedResults";
+import OnThisServer from "./OnThisServer";
 import { useCollectionTint } from "../hooks/useCollectionTint.ts";
 import { topResultArtwork } from "../components/SearchTopResult";
 import { useAuth } from "../contexts/AuthContext";
@@ -843,6 +844,7 @@ function SearchResultsBody({
           onArtistFeedback={onArtistFeedback}
           artistFeedbackLookup={artistFeedbackLookup}
         />
+        <OnThisServer query={trimmedQuery} />
       </div>
     );
   } else if (isAlbumSearch) {

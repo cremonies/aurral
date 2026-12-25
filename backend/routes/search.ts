@@ -21,6 +21,7 @@ import { getMadeForYou } from "../services/discovery/browsePlaylists.ts";
 import { asAppError } from "../../lib/errors.ts";
 import { errorStatus } from "./shared/errorStatus.ts";
 import { userLibraryScope } from "../middleware/userLibraryScope.ts";
+import { searchServerLibrary } from "../services/userLibrary/serverSearch.ts";
 
 const text = v.optional(v.string());
 const missingQuery = { error: "q parameter is required" };
@@ -79,6 +80,13 @@ export default new Hono<AppEnv>()
         500,
       );
     }
+  })
+  .get("/server", noCache, validate("query", v.object({ q: text, limit: text })), (c) => {
+    const { q = "", limit } = c.req.valid("query");
+    if (!q.trim()) return c.json(missingQuery, 400);
+    const user = c.var.user;
+    if (!user) return c.json({ query: q, albums: [], tracks: [] }, 200);
+    return c.json(searchServerLibrary(q, { limit, user }), 200);
   })
   .get(
     "/playlists",

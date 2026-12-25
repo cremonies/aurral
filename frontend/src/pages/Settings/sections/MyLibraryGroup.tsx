@@ -16,7 +16,7 @@ export function MyLibraryGroup() {
   const settings = query.data;
   if (!settings?.canShowAll) return null;
 
-  const save = async (change: { enabled?: boolean; showAll?: boolean }) => {
+  const save = async (change: Parameters<typeof updateMyLibrarySettings>[0]) => {
     setSaving(true);
     setError(null);
     try {
@@ -58,6 +58,21 @@ export function MyLibraryGroup() {
             disabled={saving}
             aria-label="Show all music to me"
             onChange={(event) => void save({ showAll: event.target.checked })}
+          />
+        </SettingsRow>
+      ) : null}
+      {settings.enabled ? (
+        <SettingsRow
+          label="Listeners can see the whole server"
+          htmlFor="my-library-server-search"
+          help="Search shows other listeners' music under On this server, so it can be added without downloading it again."
+        >
+          <PillToggle
+            id="my-library-server-search"
+            checked={settings.serverSearch}
+            disabled={saving}
+            aria-label="Listeners can see the whole server"
+            onChange={(event) => void save({ serverSearch: event.target.checked })}
           />
         </SettingsRow>
       ) : null}

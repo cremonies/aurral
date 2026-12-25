@@ -63,6 +63,13 @@ const setEnabledStmt = db.prepare<[string]>(
   `INSERT INTO settings (key, value) VALUES ('userLibrary:enabled', ?)
    ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 );
+const serverSearchStmt = db.prepare<[], { value: string }>(
+  "SELECT value FROM settings WHERE key = 'userLibrary:serverSearch'",
+);
+const setServerSearchStmt = db.prepare<[string]>(
+  `INSERT INTO settings (key, value) VALUES ('userLibrary:serverSearch', ?)
+   ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+);
 const revisionStmt = db.prepare<[], { revision: number }>(
   "SELECT revision FROM user_library_revision WHERE id = 1",
 );
@@ -143,6 +150,67 @@ export function removeFromUserLibrary(
   })();
 }
 
+const albumItemsForTrackStmt = db.prepare<
+  [number, number],
+  { album_id: number; key: string; origin: UserLibraryOrigin }
+>(
+  `SELECT album.id AS album_id, item.entity_key AS key, item.origin
+   FROM library_album_tracks AS album_track
+   JOIN library_albums AS album ON album.id = album_track.album_id
+   JOIN user_library_items AS item
+     ON item.entity_kind = 'album' AND item.entity_key = album.identity_key
+   WHERE item.user_id = ? AND album_track.track_id = ?`,
+);
+const albumTrackRowsStmt = db.prepare<[number], { id: number; identity_key: string }>(
+  `SELECT track.id, track.identity_key
+   FROM library_album_tracks AS album_track
+   JOIN library_tracks AS track ON track.id = album_track.track_id
+   WHERE album_track.album_id = ?`,
+);
+const removeTrackItemsStmt = db.prepare<[number, string, string]>(
+  `DELETE FROM user_library_items
+   WHERE user_id = ? AND (
+     (entity_kind = 'track' AND entity_key = ?)
+     OR (entity_kind = 'recording' AND entity_key = ?)
+   )`,
+);
+const trackRowStmt = db.prepare<[number], { identity_key: string; mbid: string | null }>(
+  "SELECT identity_key, mbid FROM library_tracks WHERE id = ?",
+);
+
+// Songs one by one. Taking one song out of an album the listener added whole keeps the
+// album's other songs, as songs of their own.
+export function setTracksInUserLibrary(user: ScopeUser, trackIds: number[], inLibrary: boolean) {
+  const userId = userIdOf(user);
+  if (userId == null) return 0;
+  return db.transaction(() => {
+    let changed = 0;
+    const removing = new Set(trackIds);
+    for (const trackId of trackIds) {
+      const track = trackRowStmt.get(trackId);
+      if (!track) continue;
+      if (inLibrary) {
+        changed += Number(addToUserLibrary(user, "track", track.identity_key, "added"));
+        continue;
+      }
+      for (const album of albumItemsForTrackStmt.all(userId, trackId)) {
+        removeItemStmt.run(userId, "album", album.key);
+        for (const sibling of albumTrackRowsStmt.all(album.album_id)) {
+          if (removing.has(sibling.id)) continue;
+          addItemStmt.run("track", sibling.identity_key, album.origin, Date.now(), userId);
+        }
+        changed += 1;
+      }
+      changed += removeTrackItemsStmt.run(
+        userId,
+        track.identity_key,
+        String(track.mbid || "").toLowerCase(),
+      ).changes;
+    }
+    return changed;
+  })();
+}
+
 export const userLibraryShowsAll = (user: ScopeUser) => {
   const userId = userIdOf(user);
   return user?.role === "admin" && userId != null && showAllStmt.get(userId)?.show_all === 1;
@@ -180,6 +248,17 @@ export function setUserLibrariesEnabled(enabled: boolean) {
   invalidateLibraryQueryCache({ persistedGenres: false });
 }
 
+// Whether listeners can search everyone's music to add it to their own. On unless an admin
+// turns it off; admins can always.
+export const listenersCanSeeServer = () => serverSearchStmt.get()?.value !== "0";
+
+export function setListenersCanSeeServer(allowed: boolean) {
+  setServerSearchStmt.run(allowed ? "1" : "0");
+}
+
+export const canSearchServer = (user: ScopeUser) =>
+  userLibraryScopeFor(user) != null && (user?.role === "admin" || listenersCanSeeServer());
+
 // The listener whose Library a read should show, or null for the whole server.
 export const userLibraryScopeFor = (user: ScopeUser) =>
   !userLibrariesEnabled() || userIdOf(user) == null || userLibraryShowsAll(user)
@@ -205,6 +284,20 @@ export function libraryScopeForUserId(userId: number | null | undefined) {
 
 export const visibleLibraryArtistIds = (userId: number) =>
   new Set(visibleArtistIdsStmt.all(userId).map((row) => row.artist_id));
+
+// Which of these Library songs the listener already has.
+export function visibleTrackIdsFor(user: ScopeUser, trackIds: number[]) {
+  const userId = userIdOf(user);
+  if (userId == null || !trackIds.length) return new Set<number>();
+  const placeholders = trackIds.map(() => "?").join(",");
+  const rows = db
+    .prepare<number[], { track_id: number }>(
+      `SELECT DISTINCT track_id FROM user_library_visible_tracks
+       WHERE user_id = ? AND track_id IN (${placeholders})`,
+    )
+    .all(userId, ...trackIds);
+  return new Set(rows.map((row) => row.track_id));
+}
 
 export function runAsListener<T>(user: ScopeUser, run: () => T): T {
   const scopeUserId = userLibraryScopeFor(user);

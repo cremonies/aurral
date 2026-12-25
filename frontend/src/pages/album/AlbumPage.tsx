@@ -8,7 +8,7 @@ import { AlertCircle, DownloadCloud, EyeOff, Share } from "../../components/icon
 import { DotLoader } from "../../components/DotLoader";
 import { FriendDot } from "../../components/FriendSourceDot";
 import TooltipButton from "../../components/TooltipButton";
-import { MyLibraryAlbumButton, useMyLibraryAlbum } from "./MyLibraryAlbum";
+import { MyLibraryAlbumButton, useMyLibraryAlbum, withMyLibrarySelection } from "./MyLibraryAlbum";
 import { formatReleaseWait, isAwaitingRelease } from "../../utils/albumStatus.ts";
 import { AlbumDownloadStatus, AlbumEditionNote } from "../../components/AlbumDownloadStatus";
 import ReleaseWaitBadge from "../../components/ReleaseWaitBadge";
@@ -1580,7 +1580,7 @@ function useAlbumPresentation(params: {
     preview,
     friendCtx,
     rows,
-    selectionMenu: releaseRows.selectionMenu(entries),
+    selectionMenu: withMyLibrarySelection(releaseRows.selectionMenu(entries), entries, myLibrary),
     addToPlaylistItem: releaseRows.albumPlaylistItem(entries),
     groupTabs: albumGroups.tabs,
     highlightKey: findHighlightKey(entries, params.trackParam),

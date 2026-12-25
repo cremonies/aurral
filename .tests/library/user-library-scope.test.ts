@@ -200,3 +200,46 @@ test("Library search finds only the listener's music", async () => {
   assert.ok(text.includes("Kept Album"));
   assert.ok(!text.includes("Shared Album"));
 });
+
+test("songs are added one by one, and taking one out of a whole album keeps the others", async () => {
+  const songs = addAlbum("Picked Songs", ["Six", "Seven", "Eight"]);
+  const app = signedInAs(listener).route("/", api);
+  const put = (trackIds: number[], inLibrary: boolean) =>
+    app.request("/library/my-library/tracks", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ trackIds, inLibrary }),
+    });
+
+  assert.equal((await put([songs.tracks[1]!.id], true)).status, 200);
+  assert.deepEqual(userLibrary.getAlbumMembership(listener, songs.album.id).trackIds, [
+    songs.tracks[1]!.id,
+  ]);
+
+  userLibrary.addToUserLibrary(listener, "album", songs.album.identity_key, "added");
+  await put([songs.tracks[0]!.id], false);
+  const after = userLibrary.getAlbumMembership(listener, songs.album.id);
+  assert.equal(after.wholeAlbum, false);
+  assert.deepEqual(
+    after.trackIds.toSorted((a, b) => a - b),
+    [songs.tracks[1]!.id, songs.tracks[2]!.id],
+  );
+});
+
+test("search lists music on the server that isn't the listener's yet", async () => {
+  const app = signedInAs(listener).route("/", api);
+  const search = async () =>
+    (await (await app.request("/search/server?q=Shared&limit=10")).json()) as {
+      albums: { title: string }[];
+    };
+  assert.deepEqual(
+    (await search()).albums.map((album) => album.title),
+    ["Shared Album"],
+  );
+  userLibrary.addToUserLibrary(listener, "album", shared.album.identity_key, "added");
+  assert.deepEqual((await search()).albums, []);
+  userLibrary.removeFromUserLibrary(listener, "album", shared.album.identity_key);
+  userLibrary.setListenersCanSeeServer(false);
+  assert.deepEqual((await search()).albums, []);
+  userLibrary.setListenersCanSeeServer(true);
+});
