@@ -1859,3 +1859,41 @@ test("an album the catalogue names for a song stays when the source names one of
   assert.equal(resolved.trackMbid, "legacy-steady");
   assert.equal(searched.mock.calls.length, 0, "no album search was needed");
 });
+
+test("a cast member's song keeps the soundtrack credited to its composer, and a stranger's song does not", async (t) => {
+  const composer = artistEntry("menken", "Alan Menken");
+  const soundtrack = albumEntry("legacy-aladdin", "The Legacy Collection: Aladdin", composer, [
+    "Arabian Nights",
+    "Friend Like Me",
+  ]);
+  const release = soundtrack.releases![0]!;
+  const songs = release.tracks.map((listed, index) => ({
+    ...listed,
+    artistId: index === 1 ? "robin" : "bruce",
+    credits: [
+      index === 1
+        ? { id: "robin", name: "Robin Williams", joinPhrase: "" }
+        : { id: "bruce", name: "Bruce Adler", joinPhrase: "" },
+    ],
+  }));
+  stubMetadata(t, (path) =>
+    path === "/v1/album/legacy-aladdin"
+      ? { ...soundtrack, type: "Album", releases: [{ ...release, tracks: songs }] }
+      : null,
+  );
+  const song = {
+    artistName: "Robin Williams",
+    trackName: "Friend Like Me",
+    albumName: "The Legacy Collection: Aladdin",
+    albumMbid: "legacy-aladdin",
+    trackMbid: "legacy-aladdin-2",
+  };
+
+  const castSong = await resolveTrackSearchContext(song);
+  assert.equal(castSong.albumMbid, "legacy-aladdin");
+  assert.equal(castSong.trackMbid, "legacy-aladdin-2");
+  assert.equal(castSong.trackNumber, 2);
+
+  const stranger = await resolveTrackSearchContext({ ...song, artistName: "Someone Else" });
+  assert.equal(stranger.albumMbid, null);
+});

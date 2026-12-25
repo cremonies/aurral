@@ -353,8 +353,7 @@ async function resolveAlbumFromRecordingMbid(
     !found.releases.some((release) => isSameLibraryName(release.title, albumTitle));
   if (titleMismatch) return null;
   if (
-    (artistName || artist.mbid) &&
-    !matchesAlbumArtist(found, { name: artistName, mbid: artist.mbid })
+    !candidateMatchesRecordingArtist(found, recordingMbid, { name: artistName, mbid: artist.mbid })
   ) {
     return null;
   }
@@ -410,7 +409,15 @@ async function resolveAlbumFromTrackSearch(
   });
   if (!resolvedGroup) return null;
   const found = await albumOrNone(resolvedGroup.releaseGroupMbid);
-  if (!found || !matchesAlbumArtist(found, { name: artistName, mbid: artist.mbid })) return null;
+  if (
+    !found ||
+    !candidateMatchesRecordingArtist(found, resolvedRecordingMbid, {
+      name: artistName,
+      mbid: artist.mbid,
+    })
+  ) {
+    return null;
+  }
   return {
     album: found,
     recordingMbid: resolvedRecordingMbid,
@@ -1125,16 +1132,20 @@ function trackMatchesRecordingArtist(
   );
 }
 
-function candidateMatchesIsrcArtist(
+// A song's artist need not be the album's: a soundtrack credited to its composer carries songs
+// by the cast. The album still fits when the artist is credited on this recording in it.
+function candidateMatchesRecordingArtist(
   candidate: NormalizedAlbum,
   recordingMbid: string,
   normalizedArtist: TagFillArtist,
 ): boolean {
   if (!normalizedArtist.name && !normalizedArtist.mbid) return true;
   if (matchesAlbumArtist(candidate, normalizedArtist)) return true;
+  const normalizedRecording = normalizeMbid(recordingMbid);
+  if (!normalizedRecording) return false;
   return candidate.releases.some((release) =>
     release.tracks.some((track) =>
-      trackMatchesRecordingArtist(track, recordingMbid, normalizedArtist),
+      trackMatchesRecordingArtist(track, normalizedRecording, normalizedArtist),
     ),
   );
 }
@@ -1148,7 +1159,8 @@ async function resolveHintedAlbumCandidate(
   if (!hintedAlbumMbid) return null;
   const candidate = await albumOrNone(hintedAlbumMbid).catch(() => null);
   if (!candidate || !candidateMatchesAlbumTitle(candidate, inputs.albumTitle)) return null;
-  if (!candidateMatchesIsrcArtist(candidate, recordingMbid, inputs.normalizedArtist)) return null;
+  if (!candidateMatchesRecordingArtist(candidate, recordingMbid, inputs.normalizedArtist))
+    return null;
   const verifiedMatch = matchMusicBrainzTrack(candidate, file, {
     recordingMbid,
     explicitTrackNumber: inputs.explicitTrackNumber,
