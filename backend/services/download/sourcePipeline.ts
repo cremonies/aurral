@@ -5,7 +5,6 @@ import path from "node:path";
 import { getSourceLabel } from "../downloadSourceService.ts";
 import * as v from "valibot";
 import { trackSearchArtist } from "../downloadJobs/trackSearchQueries.ts";
-import { resolveAurralDataDir } from "../../config/data-dir.ts";
 import type { PipelinePayload } from "../downloadPipeline.ts";
 import {
   isPipelinePayloadActive,
@@ -19,6 +18,7 @@ import {
 } from "../downloadJobs/downloadTracker.ts";
 import { deferForInactiveOwner } from "../downloadJobs/playlistOwnerStatus.ts";
 import { AURRAL_FLOWS_DIR, resolveDownloadRoot } from "../downloadPaths.ts";
+import { resolveStagingRoot } from "../downloadFolderConfig.ts";
 import { readOnlyFolderPaths } from "../libraryFolders.ts";
 import { isLibraryScanActive, scheduleLibraryScan } from "../libraryScanWorker.ts";
 import { writeAudioCover } from "../audioTags.ts";
@@ -146,7 +146,7 @@ export type SourceHelpers = {
 };
 
 export const stagingDir = (source: DownloadSource, jobId: string) =>
-  path.resolve(resolveAurralDataDir(), "_staging", source.staging, jobId);
+  path.resolve(resolveStagingRoot(), source.staging, jobId);
 const handoverDir = (source: DownloadSource, pendingId: string) =>
   stagingDir(
     source,

@@ -74,3 +74,9 @@ Rebase on `lklynet/aurral` `main`. Conflicts are most likely in `libraryQuery/co
 `.tests/library/user-library-scope.test.ts`. New upstream reads that bypass
 `normalizeSource()` would show every listener's music; the scope test is the place to add
 a case for them.
+
+## Staging next to the Library
+
+Set `AURRAL_STAGING_DIR` (for example `/music/.aurral-staging`) to put every download source's
+work folder there instead of `/config/_staging`. Folders whose names start with a dot inside the
+Library folder are never treated as Library music.

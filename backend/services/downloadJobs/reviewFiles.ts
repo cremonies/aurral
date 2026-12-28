@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs/promises";
-import { isPathInsideRoot, resolveDownloadRoot } from "../downloadPaths.ts";
+import { isLibraryPathUnder, resolveDownloadRoot } from "../downloadPaths.ts";
 import { readOnlyFolderPaths } from "../libraryFolders.ts";
 import { logger, safeLogDiagnostic } from "../logger.ts";
 import type { DownloadJob, HeldForReviewDraft } from "./downloadTracker.ts";
@@ -13,7 +13,7 @@ type ReviewFileJob = Pick<
 export function isInLibraryFolder(filePath: string) {
   return [resolveDownloadRoot(), ...readOnlyFolderPaths()]
     .filter(Boolean)
-    .some((root) => isPathInsideRoot(filePath, path.resolve(root)));
+    .some((root) => isLibraryPathUnder(filePath, path.resolve(root)));
 }
 
 // A review file is a source's copy that Aurral has not imported. Discarding
