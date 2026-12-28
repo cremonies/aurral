@@ -1,3 +1,4 @@
+import { canPlayLibrarySong } from "./userLibrary/playback.ts";
 import { browsePlaylistSource, playlistSourceIdentity } from "../../lib/browsePlaylists.ts";
 import { playlistTasteKey } from "../../lib/tasteProfile.ts";
 import { getStarsChangedStmt, touchStars } from "./starChanges.ts";
@@ -3464,7 +3465,8 @@ export function resolveStreamPath(value: string, user: SubsonicUser) {
   const track = findLibraryEntry(library, parsed);
   const album = findCopyAlbum(library, track, parsed.albumId);
   const file = firstFile(track, album?.id, album?.managed);
-  return file?.available && file.path ? file.path : null;
+  if (!file?.available || !file.path) return null;
+  return canPlayLibrarySong(user, parsed.key, file.path) ? file.path : null;
 }
 
 const libraryTrackKey = db.prepare<[number], Pick<LibraryTracksRow, "identity_key">>(
