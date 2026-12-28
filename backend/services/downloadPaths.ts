@@ -429,6 +429,14 @@ export function isFlowsPath(filePath: string, root = resolveDownloadRoot()) {
   return FLOW_DOWNLOAD_DIRS.some((folder) => isPathInsideRoot(filePath, path.join(root, folder)));
 }
 
+// Music in a folder whose name starts with a dot is not Library music: scans skip it, so it can
+// hold work folders like staging or a download client's folder.
+export function isLibraryPathUnder(candidatePath: string, rootPath: string) {
+  if (!isPathInsideRoot(candidatePath, rootPath)) return false;
+  const folders = path.relative(rootPath, candidatePath).split(path.sep).slice(0, -1);
+  return !folders.some((folder) => folder.startsWith("."));
+}
+
 export function isPathInsideRoot(candidatePath: string, rootPath: string) {
   const relative = path.relative(rootPath, candidatePath);
   const leaves = relative === ".." || relative.startsWith(`..${path.sep}`);

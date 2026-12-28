@@ -68,8 +68,17 @@ export function resolveDownloadRoot(explicitRoot?: string | null) {
   return resolveDefaultDownloadRoot();
 }
 
+// Where every download source works on files before they reach the Library. AURRAL_STAGING_DIR
+// puts it beside the Library folder, so finished songs move in place instead of being copied.
+export function resolveStagingRoot() {
+  return (
+    resolvePathValue(process.env.AURRAL_STAGING_DIR) ||
+    path.join(resolveAurralDataDir(), "_staging")
+  );
+}
+
 export function resolveYtdlpStagingRoot(configuredPath?: string) {
-  return resolvePathValue(configuredPath) || path.join(resolveAurralDataDir(), "_staging");
+  return resolvePathValue(configuredPath) || resolveStagingRoot();
 }
 
 function isExistingDirectory(targetPath: string) {

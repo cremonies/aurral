@@ -2,14 +2,14 @@ import { constants } from "fs";
 import { randomUUID } from "node:crypto";
 import fs from "fs/promises";
 import path from "path";
-import { resolveAurralDataDir } from "../../config/data-dir.ts";
 import { parseFile } from "../musicMetadata.ts";
 import { downloadTracker, finalPathForJob, type DownloadJob } from "./downloadTracker.ts";
 import { isDownloadJobCancelled, restoreDownloadJobCancellations } from "./downloadCancellation.ts";
 import { withDownloadImportLock } from "./downloadLocks.ts";
 import { canLinkLibraryFile, whileImportingTrack } from "./linkLibraryFile.ts";
 import { discardReviewFile } from "./reviewFiles.ts";
-import { isPathInsideRoot, resolveDownloadRoot } from "../downloadPaths.ts";
+import { isLibraryPathUnder, isPathInsideRoot, resolveDownloadRoot } from "../downloadPaths.ts";
+import { resolveStagingRoot } from "../downloadFolderConfig.ts";
 import { commitDownloadedFile, writeImportedFileMetadata } from "../downloadUtils.ts";
 import { recordPipelineJobSuccess, refreshCompletedPipelinePlaylist } from "../pipelineHelpers.ts";
 import { classifyQualityJob } from "../qualityProfileService.ts";
@@ -37,8 +37,7 @@ type ImportDiskFileResult =
   | { ok: true; path: string }
   | { ok: false; status: 400 | 404 | 409; error: string };
 
-export const resolveManualUploadDir = () =>
-  path.join(resolveAurralDataDir(), "_staging", "manual-uploads");
+export const resolveManualUploadDir = () => path.join(resolveStagingRoot(), "manual-uploads");
 
 const isAudioFile = (filePath: string) =>
   AUDIO_EXTENSIONS.has(path.extname(filePath).toLowerCase());
@@ -306,7 +305,7 @@ export async function validateDiskFilePath(requestedPath: string): Promise<Impor
     );
   }
   if (!isAudioFile(sourcePath)) return refuse(400, "Choose an audio file.");
-  if (isPathInsideRoot(sourcePath, path.resolve(resolveDownloadRoot()))) {
+  if (isLibraryPathUnder(sourcePath, path.resolve(resolveDownloadRoot()))) {
     return refuse(
       409,
       "That file is already in the Library folder. Choose the file from the Library tab instead.",

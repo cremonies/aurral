@@ -166,3 +166,34 @@ test("getFilesystemBrowseRoots returns dedicated roots before filesystem root", 
   if (previousLibraryFolder === undefined) delete process.env.LIBRARY_FOLDER;
   else process.env.LIBRARY_FOLDER = previousLibraryFolder;
 });
+
+test("AURRAL_STAGING_DIR moves every source's work folder, and a setting still wins for yt-dlp", async () => {
+  const previous = process.env.AURRAL_STAGING_DIR;
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "aurral-staging-env-"));
+  const staging = path.join(tempDir, "music", ".aurral-staging");
+  process.env.AURRAL_STAGING_DIR = staging;
+  try {
+    const { resolveStagingRoot, resolveYtdlpStagingRoot } =
+      await import("../../backend/services/downloadFolderConfig.ts");
+    const { stagingDir } = await import("../../backend/services/download/sourcePipeline.ts");
+    assert.equal(resolveStagingRoot(), staging);
+    assert.equal(resolveYtdlpStagingRoot(), staging);
+    assert.equal(resolveYtdlpStagingRoot("/elsewhere"), "/elsewhere");
+    assert.equal(
+      stagingDir({ staging: "deemix" } as Parameters<typeof stagingDir>[0], "job-1"),
+      path.join(staging, "deemix", "job-1"),
+    );
+  } finally {
+    if (previous === undefined) delete process.env.AURRAL_STAGING_DIR;
+    else process.env.AURRAL_STAGING_DIR = previous;
+  }
+});
+
+test("files in a hidden folder inside the Library folder are not Library music", async () => {
+  const { isLibraryPathUnder } = await import("../../backend/services/downloadPaths.ts");
+  assert.equal(isLibraryPathUnder("/music/Artist/Album/01.flac", "/music"), true);
+  assert.equal(isLibraryPathUnder("/music/.aurral-staging/deemix/job/01.flac", "/music"), false);
+  assert.equal(isLibraryPathUnder("/music/.deemix/Album/01.flac", "/music"), false);
+  assert.equal(isLibraryPathUnder("/music/Artist/.hidden-track.flac", "/music"), true);
+  assert.equal(isLibraryPathUnder("/downloads/01.flac", "/music"), false);
+});
