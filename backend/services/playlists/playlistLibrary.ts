@@ -1,3 +1,4 @@
+import { keptInListenerLibraries } from "../userLibrary/retention.ts";
 import fs from "node:fs/promises";
 import { db } from "../../config/db-sqlite.ts";
 import { asAppError } from "../../../lib/errors.ts";
@@ -457,7 +458,11 @@ function wantedElsewhere(job: DownloadJob, playlistId: string) {
   return (
     flowPlaylistConfig.getStaticPlaylistIdsUsingJobs([job.id]).length > 0 ||
     Boolean(job.finalPath && playlistUsesFileStmt.get(job.finalPath, playlistId)) ||
-    Boolean(job.finalPath && starredFileStmt.get(job.finalPath))
+    Boolean(job.finalPath && starredFileStmt.get(job.finalPath)) ||
+    keptInListenerLibraries(
+      job.finalPath,
+      flowPlaylistConfig.getStaticPlaylist(playlistId, true)?.ownerUserId,
+    )
   );
 }
 

@@ -93,3 +93,12 @@ Library folder are never treated as Library music.
   only serve songs in the listener's Library, their playlists and their flows (friend libraries
   keep their own sharing rules). Knowing another song's id is not enough. Code:
   `backend/services/userLibrary/playback.ts`, checked in `resolveStreamPath`.
+
+## Playlist cleanup respects other Libraries
+
+With **Keep tracks removed on sync** off, or when deleting a playlist with its downloads, Aurral
+deletes files the playlist downloaded once nothing else needs them. With separate Libraries on,
+a song also counts as needed while it is in any other listener's Library (added, requested, or
+part of an album they added), or the playlist owner added it on purpose. Code:
+`backend/services/userLibrary/retention.ts`, checked in `wantedElsewhere` in
+`backend/services/playlists/playlistLibrary.ts`.

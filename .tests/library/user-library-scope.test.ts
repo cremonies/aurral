@@ -357,3 +357,30 @@ test("a song in the listener's own flow plays even when someone else downloaded 
   ).run(flow.id, flow.id, "/music/Shared Album/Four.flac", Date.now());
   assert.equal(subsonic.resolveStreamPath(id, fan), "/music/Shared Album/Four.flac");
 });
+
+test("playlist cleanup keeps a song another listener has in their Library", async () => {
+  const { keptInListenerLibraries } =
+    await import("../../backend/services/userLibrary/retention.ts");
+  const owner = createUser("playlist-owner");
+  const keeper = createUser("keeper");
+  const song = shared.tracks[0]!;
+  const file = "/music/Shared Album/Three.flac";
+
+  userLibrary.addToUserLibrary(owner, "track", song.identity_key, "requested");
+  assert.equal(keptInListenerLibraries(file, owner.id), false, "only the playlist's own request");
+
+  userLibrary.addToUserLibrary(keeper, "album", shared.album.identity_key, "added");
+  assert.equal(keptInListenerLibraries(file, owner.id), true, "another listener's album");
+  userLibrary.removeFromUserLibrary(keeper, "album", shared.album.identity_key);
+  assert.equal(keptInListenerLibraries(file, owner.id), false);
+
+  userLibrary.addToUserLibrary(owner, "album", shared.album.identity_key, "added");
+  assert.equal(keptInListenerLibraries(file, owner.id), true, "the owner added it on purpose");
+  userLibrary.removeFromUserLibrary(owner, "album", shared.album.identity_key);
+
+  userLibrary.addToUserLibrary(keeper, "track", song.identity_key, "requested");
+  userLibrary.setUserLibrariesEnabled(false);
+  assert.equal(keptInListenerLibraries(file, owner.id), false, "off: upstream rules only");
+  userLibrary.setUserLibrariesEnabled(true);
+  assert.equal(keptInListenerLibraries(file, owner.id), true, "another listener's request");
+});
