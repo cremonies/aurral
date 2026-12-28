@@ -328,3 +328,32 @@ test("page totals and artist lists change as soon as a listener adds or removes 
     artistsBefore,
   );
 });
+
+test("a player can only stream or download songs the listener can see", () => {
+  const stranger = createUser("stranger");
+  const song = kept.tracks[0]!;
+  const id = libraryStore.subsonicId("song", song.identity_key);
+  assert.equal(subsonic.resolveStreamPath(id, stranger), null, "another listener's song by id");
+  userLibrary.addToUserLibrary(stranger, "album", kept.album.identity_key, "added");
+  assert.equal(subsonic.resolveStreamPath(id, stranger), "/music/Kept Album/One.flac");
+  userLibrary.removeFromUserLibrary(stranger, "album", kept.album.identity_key);
+  userLibrary.setUserLibrariesEnabled(false);
+  assert.equal(subsonic.resolveStreamPath(id, stranger), "/music/Kept Album/One.flac");
+  userLibrary.setUserLibrariesEnabled(true);
+});
+
+test("a song in the listener's own flow plays even when someone else downloaded it", async () => {
+  const { flowPlaylistConfig } =
+    await import("../../backend/services/playlists/flowPlaylistConfig.ts");
+  const { DEFAULT_PERMISSIONS } = await import("../../lib/permissions.ts");
+  const fan = { ...createUser("flow-fan"), permissions: DEFAULT_PERMISSIONS };
+  const song = shared.tracks[1]!;
+  const id = libraryStore.subsonicId("song", song.identity_key);
+  assert.equal(subsonic.resolveStreamPath(id, fan), null);
+  const flow = flowPlaylistConfig.createFlow({ name: "Fan Flow", size: 5, ownerUserId: fan.id });
+  db.prepare(
+    `INSERT INTO download_jobs (id, artist_name, track_name, owner_id, owner_type, status, final_path, created_at)
+     VALUES ('job-fan', 'Scope Artist', 'Four', ?, ?, 'done', ?, ?)`,
+  ).run(flow.id, flow.id, "/music/Shared Album/Four.flac", Date.now());
+  assert.equal(subsonic.resolveStreamPath(id, fan), "/music/Shared Album/Four.flac");
+});
