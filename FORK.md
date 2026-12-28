@@ -102,3 +102,15 @@ a song also counts as needed while it is in any other listener's Library (added,
 part of an album they added), or the playlist owner added it on purpose. Code:
 `backend/services/userLibrary/retention.ts`, checked in `wantedElsewhere` in
 `backend/services/playlists/playlistLibrary.ts`.
+
+## Radio stays in the listener's Library
+
+With separate Libraries on, radio, song radio, autoplay and Subsonic instant mix pick only from
+the listener's own Library (including their playlists). Code: `onlyListenerTracks` in
+`backend/services/userLibrary/store.ts`, applied in `backend/services/radio.ts`.
+
+## Disconnected Library folder
+
+If the Library folder is missing or empty while scans have marked its files unavailable,
+Aurral's daily missing-song search waits instead of downloading the whole Library again.
+Code: `backend/services/libraryRootGuard.ts`, checked in `runMissingTrackSearch`.

@@ -11,6 +11,7 @@ import { libraryManager } from "./libraryManager.ts";
 import { albumIsOwned } from "./albumOwnership.ts";
 import { albumMediaCondition, getLibraryTrackOwnershipBatch } from "./libraryQueryService.ts";
 import { logger } from "./logger.ts";
+import { libraryFolderLooksDisconnected } from "./libraryRootGuard.ts";
 import { isUnknownTitle } from "./trackMatching/titleText.ts";
 import { asAppError } from "../../lib/errors.ts";
 import { releasedSince, utcDay } from "../../lib/releaseDate.ts";
@@ -175,6 +176,13 @@ const retryStandaloneTracks = db.transaction(() => {
 
 export async function runMissingTrackSearch() {
   if (!isAnyDownloadSourceConfigured()) return 0;
+  if (await libraryFolderLooksDisconnected()) {
+    logger.warn(
+      "library",
+      "The Library folder is missing or empty, so missing songs aren't searched until it's back.",
+    );
+    return 0;
+  }
   const dueAlbums = selectDueAlbums();
   for (const album of dueAlbums) await searchAlbumMissingTracks(album);
   return dueAlbums.length + retryStandaloneTracks.immediate();
