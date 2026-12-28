@@ -384,3 +384,53 @@ test("playlist cleanup keeps a song another listener has in their Library", asyn
   userLibrary.setUserLibrariesEnabled(true);
   assert.equal(keptInListenerLibraries(file, owner.id), true, "another listener's request");
 });
+
+test("radio for a listener plays only their Library", async () => {
+  const { buildRadio } = await import("../../backend/services/radio.ts");
+  const dj = createUser("radio-listener");
+  userLibrary.addToUserLibrary(dj, "album", kept.album.identity_key, "added");
+  const options = {
+    userId: dj.id,
+    user: dj,
+    seed: { trackIds: [String(kept.tracks[0]!.id)] },
+    limit: 10,
+    fill: "fallback" as const,
+    similarArtists: async () => [],
+    random: () => 0.5,
+  };
+  const everything = await buildRadio(options);
+  const shown = await scope.runInUserLibraryScope(dj.id, () => buildRadio(options));
+  const sharedIds = new Set(shared.tracks.map((track) => track.id));
+  assert.ok(
+    everything.some((id) => sharedIds.has(id)),
+    "outside a scope radio sees everything",
+  );
+  assert.ok(shown.length > 0);
+  assert.ok(!shown.some((id) => sharedIds.has(id)), "inside it, only the listener's songs");
+});
+
+test("a missing or empty Library folder pauses missing-song searches", async () => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { libraryFolderLooksDisconnected } =
+    await import("../../backend/services/libraryRootGuard.ts");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "aurral-root-"));
+  assert.equal(await libraryFolderLooksDisconnected(root), false, "no files went missing");
+  db.prepare("UPDATE library_media_files SET available = 0 WHERE path = ?").run(
+    "/music/Kept Album/Two.flac",
+  );
+  try {
+    assert.equal(await libraryFolderLooksDisconnected(path.join(root, "gone")), true);
+    assert.equal(await libraryFolderLooksDisconnected(root), true, "empty");
+    await fs.mkdir(path.join(root, ".aurral-staging"));
+    assert.equal(await libraryFolderLooksDisconnected(root), true, "only a hidden work folder");
+    await fs.mkdir(path.join(root, "Scope Artist"));
+    assert.equal(await libraryFolderLooksDisconnected(root), false);
+  } finally {
+    db.prepare("UPDATE library_media_files SET available = 1 WHERE path = ?").run(
+      "/music/Kept Album/Two.flac",
+    );
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,6 @@
 import { db } from "../../config/db-sqlite.ts";
 import { invalidateLibraryQueryCache } from "../libraryQuery/core.ts";
-import { runInUserLibraryScope } from "./scope.ts";
+import { currentUserLibraryScope, runInUserLibraryScope } from "./scope.ts";
 
 export type UserLibraryKind = "album" | "track" | "recording";
 // requested: the listener asked Aurral to download it. added: Add to my Library.
@@ -297,6 +297,14 @@ export function visibleTrackIdsFor(user: ScopeUser, trackIds: number[]) {
     )
     .all(userId, ...trackIds);
   return new Set(rows.map((row) => row.track_id));
+}
+
+// Inside a listener's scope, keep only the songs that listener can see.
+export function onlyListenerTracks<T extends { trackId: number }>(rows: T[]): T[] {
+  const userId = currentUserLibraryScope();
+  if (userId == null || !rows.length) return rows;
+  const visible = visibleTrackIdsFor({ id: userId }, [...new Set(rows.map((row) => row.trackId))]);
+  return rows.filter((row) => visible.has(row.trackId));
 }
 
 export function runAsListener<T>(user: ScopeUser, run: () => T): T {

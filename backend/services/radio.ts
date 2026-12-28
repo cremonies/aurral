@@ -22,6 +22,8 @@ import type { RequestUser } from "../middleware/requestUser.ts";
 import { soundMatches } from "./soundGroups/neighbors.ts";
 import { radioAudio, type RadioAudio } from "./radioAudio.ts";
 import { songAppeal } from "./songAppeal.ts";
+import { currentUserLibraryScope, userVisibleTrackSql } from "./userLibrary/scope.ts";
+import { onlyListenerTracks } from "./userLibrary/store.ts";
 
 type RadioArtistRef = { id?: string | null; mbid?: string | null; name?: string | null };
 
@@ -523,6 +525,10 @@ const CANDIDATE_FROM = `
   )`;
 
 function candidateTracks(artistIds: number[], wholeCatalogIds: number[], genres: string[]) {
+  return onlyListenerTracks(allCandidateTracks(artistIds, wholeCatalogIds, genres));
+}
+
+function allCandidateTracks(artistIds: number[], wholeCatalogIds: number[], genres: string[]) {
   if (!artistIds.length) return [];
   if (wholeCatalogIds.length) {
     return db
@@ -587,8 +593,12 @@ function soundCandidates(ids: number[], userId: number | null, limit: number) {
   const tags = getBlockedTagKeys(userId);
   const artists = new Set<number>();
   const picks: Candidate[] = [];
-  for (const row of soundMatches(ids, blocked, tags)) {
-    if (artists.has(row.artistId)) continue;
+  const rows = soundMatches(ids, blocked, tags);
+  const visible = new Set(
+    onlyListenerTracks(rows.map((row) => ({ trackId: row.id }))).map((row) => row.trackId),
+  );
+  for (const row of rows) {
+    if (!visible.has(row.id) || artists.has(row.artistId)) continue;
     artists.add(row.artistId);
     picks.push({
       trackId: row.id,
@@ -604,9 +614,12 @@ function soundCandidates(ids: number[], userId: number | null, limit: number) {
 
 function fallbackTracks(limit: number, skipArtistIds: Set<number>) {
   const skip = [...skipArtistIds];
+  const userId = currentUserLibraryScope();
+  const listener = userId == null ? "" : `AND ${userVisibleTrackSql("link", userId)}`;
   return db
     .prepare<number[], CatalogCandidate>(
       `SELECT ${CANDIDATE_COLUMNS} ${CANDIDATE_FROM} AND album.artist_id NOT IN (${placeholders(skip)})
+       ${listener}
        GROUP BY track.id ORDER BY random() LIMIT ?`,
     )
     .all(...skip, limit);
@@ -1027,7 +1040,9 @@ async function pluginRadio(options: RadioOptions) {
 }
 
 export async function buildRadio(options: RadioOptions) {
-  return (await pluginRadio(options)) ?? (await radioPicks(options)).map((pick) => pick.trackId);
+  const trackIds =
+    (await pluginRadio(options)) ?? (await radioPicks(options)).map((pick) => pick.trackId);
+  return onlyListenerTracks(trackIds.map((trackId) => ({ trackId }))).map(({ trackId }) => trackId);
 }
 
 function appendFallbackRadioTracks(params: {
