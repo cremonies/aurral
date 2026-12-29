@@ -69,6 +69,7 @@ function stubParsed(
       year: tags.year,
       trackNumber: tags.track ?? undefined,
       discNumber: tags.disc ?? undefined,
+      trackTotal: tags.trackTotal ?? undefined,
       mbRecordingId: tags.mbid,
       mbReleaseTrackId: tags.mbReleaseTrackId,
       mbReleaseGroupId: tags.mbReleaseGroupId,
@@ -402,6 +403,54 @@ test("a downloaded file tagged as a different album sibling is conflicted", asyn
     },
   });
   assert.equal(secondDisc.decision, POST_DOWNLOAD_DECISIONS.VERIFIED);
+});
+
+test("the requested song from another edition of the album verifies under its own number", async () => {
+  const songsOnly = [
+    "Circle of Life/Nants' Ingonyama",
+    "I Just Can't Wait to Be King",
+    "Hakuna Matata",
+    "Can You Feel the Love Tonight",
+    "Spirit",
+  ];
+  const request = {
+    artistName: "Billy Eichner",
+    trackName: "Hakuna Matata",
+    albumName: "The Lion King (Original Motion Picture Soundtrack)",
+    durationMs: 251000,
+    trackNumber: 3,
+    albumTrackTitles: songsOnly,
+  };
+  const fromFullSoundtrack = (tags: Partial<Tags>) =>
+    validateDownloadedTrackFile({
+      request,
+      filePath: "/staging/Hakuna Matata.flac",
+      source: "deemix",
+      options: {
+        parseFile: stubParseFile(
+          stubParsed(
+            {
+              title: "Hakuna Matata",
+              artist: "Billy Eichner",
+              album: "The Lion King (Original Motion Picture Soundtrack)",
+              track: 5,
+              ...tags,
+            },
+            251,
+          ),
+        ),
+      },
+    });
+
+  const otherEdition = await fromFullSoundtrack({ trackTotal: 23 });
+  assert.equal(otherEdition.decision, POST_DOWNLOAD_DECISIONS.VERIFIED);
+
+  const sameEdition = await fromFullSoundtrack({ trackTotal: songsOnly.length });
+  assert.equal(sameEdition.decision, POST_DOWNLOAD_DECISIONS.CONFLICTED, "same count: a sibling");
+  assert.ok(sameEdition.contradictions?.includes("sibling-track-index"));
+
+  const otherSong = await fromFullSoundtrack({ trackTotal: 23, title: "Spirit" });
+  assert.notEqual(otherSong.decision, POST_DOWNLOAD_DECISIONS.VERIFIED, "a different title");
 });
 
 test("a copy from a single or compilation verifies under its own track number", async () => {

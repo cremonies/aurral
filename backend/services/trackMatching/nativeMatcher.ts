@@ -104,6 +104,7 @@ type RecordingCandidate = {
   sizeBytes?: unknown;
   trackNumber?: unknown;
   discNumber?: unknown;
+  trackTotal?: unknown;
 };
 
 export function normalizeMatchText(value: string | null | undefined) {
@@ -994,6 +995,29 @@ function classifyVerifiedRecordingDecision(params: {
   return durationFits ? "matched" : "ambiguous";
 }
 
+// Fork: editions of one album number their tracks differently (a soundtrack's songs-only CD
+// against its full digital release). A file that names the requested song exactly, by its
+// artist, at its length, from an album with a different track count is that song on another
+// edition, not the sibling that sits at its number on the requested edition.
+function isSameSongFromAnotherEdition(
+  request: RecordingRequest,
+  observed: RecordingCandidate,
+  result: ReturnType<typeof compareRecording>,
+  policy: MatchPolicy,
+) {
+  const fileTotal = Number(observed.trackTotal || 0);
+  const requestedTotal = request.albumTrackTitles?.length ?? 0;
+  return (
+    fileTotal > 0 &&
+    requestedTotal > 0 &&
+    fileTotal !== requestedTotal &&
+    exactTitleText(observed.title) === exactTitleText(request.title) &&
+    result.evidence.includes("artist") &&
+    result.durationGapMs != null &&
+    result.durationGapMs <= policy.selectedDurationGapMs
+  );
+}
+
 export function verifyDownloadedRecording(
   request: RecordingRequest,
   observed: RecordingCandidate & { album?: string | null },
@@ -1012,7 +1036,8 @@ export function verifyDownloadedRecording(
   if (
     sameAlbum &&
     !sameIsrc &&
-    isSiblingTrackPosition(request, observed.trackNumber, observed.discNumber)
+    isSiblingTrackPosition(request, observed.trackNumber, observed.discNumber) &&
+    !isSameSongFromAnotherEdition(request, observed, result, policy)
   ) {
     result.contradictions.push("sibling-track-index");
   }

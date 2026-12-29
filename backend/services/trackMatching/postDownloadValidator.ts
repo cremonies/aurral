@@ -254,6 +254,7 @@ export function buildActualFileCandidate(
     year: roundedFiniteOrNull(common.year),
     trackNumber: roundedFiniteOrNull(common.trackNumber),
     discNumber: roundedFiniteOrNull(common.discNumber),
+    trackTotal: roundedFiniteOrNull(common.trackTotal),
     recordingMbid: readRecordingMbid(common.mbRecordingId) || null,
     isrc: readIsrc(common.isrcs),
     releaseMbid: readTagText(common.mbReleaseId) || null,
@@ -531,6 +532,7 @@ function runDownloadedRecordingVerification(params: {
       filename: hasYtdlpIdFilename ? null : actual.filename,
       trackNumber: actual.trackNumber,
       discNumber: actual.discNumber,
+      trackTotal: actual.trackTotal,
     },
     options.release ? { ...MATCH_POLICY, maxDurationGapMs: releaseDurationGapMs } : MATCH_POLICY,
   );
