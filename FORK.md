@@ -114,3 +114,13 @@ the listener's own Library (including their playlists). Code: `onlyListenerTrack
 If the Library folder is missing or empty while scans have marked its files unavailable,
 Aurral's daily missing-song search waits instead of downloading the whole Library again.
 Code: `backend/services/libraryRootGuard.ts`, checked in `runMissingTrackSearch`.
+
+## Songs from another edition of the album
+
+Upstream rejects a downloaded file whose track number points at a different song on the
+edition Aurral chose ("sibling-track-index"). Soundtracks number their editions differently
+(songs-only CD against the full digital release), so correct deemix files were thrown away and
+replaced by YouTube copies. The fork accepts the file when it names the requested song exactly,
+by its artist, within 2 seconds of its length, from an album with a different track count.
+Needs deemix's **Track Total** tag turned on. Code: `isSameSongFromAnotherEdition` in
+`backend/services/trackMatching/nativeMatcher.ts`.
