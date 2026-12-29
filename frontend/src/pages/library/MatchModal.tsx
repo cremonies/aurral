@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { libraryAlbumPath } from "../../../../lib/albumPath.ts";
+import { isVariousArtistsCredit } from "../../../../lib/artistCredit.ts";
 import ArtistImage from "../../components/ArtistImage";
 import ArtworkImage from "../../components/ArtworkImage";
 import { DotLoader } from "../../components/DotLoader";
@@ -333,6 +334,34 @@ function albumMatchDescription(album: LibraryAlbum, artist: LibraryArtist | null
   );
 }
 
+// Fork: Various Artists' discography never holds the album, and a typed title the
+// discography doesn't have searches MusicBrainz instead of showing "No matches".
+function useAlbumMatches(albumId: number | string, discography: boolean, query: string) {
+  const search = useDebouncedValue(query.trim(), SEARCH_DELAY_MS);
+  const pasted = Boolean(pastedMbid(query));
+  const discographyMatches = useQuery({
+    queryKey: queryKeys.libraryMatches("album", albumId, ""),
+    queryFn: ({ signal }) => fetchLibraryAlbumMatches(albumId, "", { signal }),
+    enabled: discography && !pasted,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const inDiscography = (discographyMatches.data?.items ?? []).some((item) =>
+    nameKey(item.title).includes(nameKey(search)),
+  );
+  const searching =
+    !discography || (Boolean(search) && discographyMatches.isSuccess && !inDiscography);
+  const searchMatches = useQuery({
+    queryKey: queryKeys.libraryMatches("album", albumId, search),
+    queryFn: ({ signal }) => fetchLibraryAlbumMatches(albumId, search, { signal }),
+    enabled: searching && !pasted,
+    placeholderData: keepPreviousData,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return searching ? searchMatches : discographyMatches;
+}
+
 export function AlbumMatchModal({
   album,
   artist,
@@ -346,18 +375,10 @@ export function AlbumMatchModal({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const discography = Boolean(artist?.mbid);
+  const discography =
+    Boolean(artist?.mbid) && !isVariousArtistsCredit(artist?.name, artist?.mbid ?? null);
   const [query, setQuery] = useState(discography ? "" : album.title);
-  const search = useDebouncedValue(query.trim(), SEARCH_DELAY_MS);
-  const queryArg = discography ? "" : search;
-  const matches = useQuery({
-    queryKey: queryKeys.libraryMatches("album", album.id, queryArg),
-    queryFn: ({ signal }) => fetchLibraryAlbumMatches(album.id, queryArg, { signal }),
-    enabled: !pastedMbid(query),
-    placeholderData: keepPreviousData,
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
+  const matches = useAlbumMatches(album.id, discography, query);
   const fromDiscography = matches.data?.source === "discography";
   const groups = buildAlbumMatchGroups(matches.data?.items ?? [], fromDiscography, query, album.id);
 

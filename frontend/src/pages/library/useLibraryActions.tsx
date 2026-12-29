@@ -1305,7 +1305,7 @@ export function useLibraryActions({
             },
           ]
         : []),
-      ...(canMatchAlbum && !album.releaseTagged
+      ...(canMatchAlbum
         ? [
             {
               id: "match",
@@ -2069,6 +2069,9 @@ export function useLibraryActions({
               setMatchAlbum(null);
               void invalidateLibraryViews();
               showSuccess(formatAlbumMatchMessage(matchAlbum.album.title, result));
+              if (result.retag && !result.retag.ok) {
+                showError(`Matched, but the files were not retagged: ${result.retag.error}`);
+              }
             }}
           />
         </Suspense>

@@ -184,3 +184,20 @@ way to reach the maintainer, so the fork sends `cremonies-music/<version> ( http
 Set `AURRAL_MUSICBRAINZ_USER_AGENT` to use your own, e.g.
 `my-music/1.0 ( you@example.com )`. Code: `resolveMusicbrainzUserAgent` in
 `backend/services/apiClients/musicbrainzHttp.ts`.
+
+## Matching an album finishes the job
+
+Upstream's Match album changes only the database, is hidden once the files carry MusicBrainz
+IDs, and keeps the standard edition even when the files are from another. In the fork:
+
+- **Match album is always offered**, so a wrong match can be corrected.
+- **A match retags the files**, after moving the album to the edition holding most of them
+  (Pocahontas's files land on the 42-track Legacy Collection, not the 28-track soundtrack).
+  If the retag fails, the match stays and the toast says why.
+- **A pasted release link** (`/release/…`) finds its album.
+- **Various Artists albums search** instead of filtering a discography that never holds them,
+  and a typed title the artist's discography doesn't have searches too.
+
+Code: `backend/services/library/rematch.ts`, `retagMatchedAlbum` in
+`backend/routes/library/handlers/matches.ts`, `useAlbumMatches` in
+`frontend/src/pages/library/MatchModal.tsx`.
