@@ -161,13 +161,19 @@ async function holdsTrack(albumMbid: string, track: DownloadTrackFields) {
 // album of the same name, such as another of an artist's self-titled albums,
 // is not the track's. A track that names no album, as Last.fm stations often
 // send, takes the album its song is on.
-async function findReleaseGroup(track: DownloadTrackFields, albumTitle: string) {
+async function findReleaseGroup(
+  track: DownloadTrackFields,
+  albumTitle: string,
+  recording: string | null,
+) {
   const artistName = String(track.artistName || "").trim();
   const artistMbid = String(track.artistMbid || "").trim();
   const metadata = { unreachable: false };
   // Null, for a release that cannot be read, also stops a song search.
   const holds = async (albumMbid: string) => {
-    const held = await holdsTrack(albumMbid, track);
+    const held = recording
+      ? await holdsRecording(albumMbid, track, recording)
+      : await holdsTrack(albumMbid, track);
     metadata.unreachable ||= held === null;
     return held;
   };
@@ -222,7 +228,17 @@ async function findReleaseGroup(track: DownloadTrackFields, albumTitle: string) 
   return found ?? (metadata.unreachable ? UNREACHABLE : null);
 }
 
-async function resolveReleaseGroup(track: DownloadTrackFields) {
+// Fork: with its recording verified, an album found by name holds the track only when it lists
+// that recording, so a remake's soundtrack of the same name doesn't stand in for the original's.
+async function holdsRecording(albumMbid: string, track: DownloadTrackFields, recording: string) {
+  const context = await fetchReleaseContext(albumMbid);
+  if (!context) return null;
+  if (context === UNKNOWN_ALBUM) return false;
+  if (!context.identityTracks.length) return holdsTrack(albumMbid, track);
+  return Boolean(matchRecording(context, { ...track, trackMbid: recording }));
+}
+
+async function resolveReleaseGroup(track: DownloadTrackFields, recording: string | null = null) {
   const [artistName, artistMbid, albumTitle] = [
     track.artistName,
     track.artistMbid,
@@ -230,8 +246,8 @@ async function resolveReleaseGroup(track: DownloadTrackFields) {
   ].map((value) => String(value || "").trim());
   if (!albumTitle && !artistMbid) return null;
   return rememberReleaseGroup(
-    JSON.stringify([artistName, artistMbid, albumTitle, track.trackName]),
-    () => findReleaseGroup(track, albumTitle ?? ""),
+    JSON.stringify([artistName, artistMbid, albumTitle, track.trackName, recording]),
+    () => findReleaseGroup(track, albumTitle ?? "", recording),
   );
 }
 
@@ -616,6 +632,34 @@ function compareAlbum(base: ResolvedTrack, release: ReleaseContext) {
   return { renamed, credited, givesWay, recording: givesWay ? recording : null };
 }
 
+// Fork: an album found by the source's album name stands in for the recording's own album only
+// when it holds that recording. Remakes reuse soundtrack names ("Aladdin: Original Motion
+// Picture Soundtrack" is the 1992 and the 2019 film), and a same-named album without the
+// recording turns the song into the remake's version.
+async function keepRecordingAlbum(
+  base: ResolvedTrack,
+  recording: string | null,
+  recordingAlbum: string | null,
+) {
+  if (!recording || !recordingAlbum || !base.albumMbid || base.albumMbid === recordingAlbum) {
+    return;
+  }
+  const found = await knownReleaseContext(base.albumMbid);
+  if (
+    !found ||
+    !found.identityTracks.length ||
+    matchRecording(found, { ...base, trackMbid: recording })
+  ) {
+    return;
+  }
+  const own = await knownReleaseContext(recordingAlbum);
+  if (!own) return;
+  base.albumMbid = recordingAlbum;
+  base.releaseMbid = null;
+  base.albumName = own.albumName;
+  base.releaseYear = own.releaseYear;
+}
+
 // Drops the album ID the track came with when it is not the track's album.
 async function verifyExistingAlbumMbid(base: ResolvedTrack) {
   const none = { unreachable: false, releaseContext: null, recording: null };
@@ -688,14 +732,14 @@ async function applyAlbum(
   return null;
 }
 
-async function resolveMissingAlbumGroup(base: ResolvedTrack) {
+async function resolveMissingAlbumGroup(base: ResolvedTrack, recording: string | null) {
   if (!base.artistMbid) {
     base.artistMbid = await guessArtistMbid(base.artistName, {
       album: base.albumName,
     });
   }
   if (base.albumMbid) return false;
-  const releaseGroup = await resolveReleaseGroup(base);
+  const releaseGroup = await resolveReleaseGroup(base, recording);
   if (releaseGroup === UNREACHABLE) return true;
   if (releaseGroup) {
     base.albumMbid = releaseGroup.id;
@@ -724,6 +768,7 @@ export async function resolveTrackSearchContext(
   const base = buildInitialResolvedTrack(track);
   if (!base.artistName || !base.trackName) return base;
   const namesAlbum = Boolean(base.albumMbid || base.albumName || base.releaseMbid);
+  const recordingAlbum = base.albumMbid;
   const verified = await verifyExistingAlbumMbid(base);
   if (verified.unreachable) {
     return { ...base, trackMbid: null, metadataUnreachable: true };
@@ -731,7 +776,8 @@ export async function resolveTrackSearchContext(
   if (hasReleaseIdentity(base) && verified.releaseContext) {
     return finalizeKnownReleaseIdentity(base, verified.releaseContext);
   }
-  const unreachable = await resolveMissingAlbumGroup(base);
+  const unreachable = await resolveMissingAlbumGroup(base, verified.recording);
+  await keepRecordingAlbum(base, verified.recording, recordingAlbum);
   const releaseContext = verified.releaseContext ?? (await knownReleaseContext(base.albumMbid));
   base.durationMs = pickResolvedDurationMs({
     playlistDurationMs: base.durationMs,

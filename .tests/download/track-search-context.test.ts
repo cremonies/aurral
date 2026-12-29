@@ -1897,3 +1897,81 @@ test("a cast member's song keeps the soundtrack credited to its composer, and a 
   const stranger = await resolveTrackSearchContext({ ...song, artistName: "Someone Else" });
   assert.equal(stranger.albumMbid, null);
 });
+
+test("a remake's soundtrack of the same name never stands in for the recording's own album", async (t) => {
+  const composer = artistEntry("menken", "Alan Menken");
+  const castCredit = (album: ReturnType<typeof albumEntry>, singer: string) => {
+    const release = album.releases![0]!;
+    return {
+      ...album,
+      secondaryTypes: ["Soundtrack"],
+      releases: [
+        {
+          ...release,
+          tracks: release.tracks.map((listed) => ({
+            ...listed,
+            artistId: singer,
+            credits: [{ id: singer, name: singer, joinPhrase: "" }],
+          })),
+        },
+      ],
+    };
+  };
+  const original = castCredit(
+    albumEntry("aladdin-1992", "Walt Disney's Aladdin Original Soundtrack", composer, [
+      "Arabian Nights",
+      "Friend Like Me",
+    ]),
+    "Robin Williams",
+  );
+  const remake = castCredit(
+    albumEntry("aladdin-2019", "Aladdin (Original Motion Picture Soundtrack)", composer, [
+      "Arabian Nights",
+      "Friend Like Me",
+    ]),
+    "Will Smith",
+  );
+  const reissue = {
+    ...castCredit(
+      albumEntry("aladdin-reissue", "Aladdin (Original Motion Picture Soundtrack)", composer, [
+        "Arabian Nights",
+        "Friend Like Me",
+      ]),
+      "Robin Williams",
+    ),
+  };
+  reissue.releases[0]!.tracks[1]!.recordingId = "aladdin-1992-2";
+  const robin = artistEntry("robin", "Robin Williams");
+  const respond = (searchable: ReturnType<typeof albumEntry>[]) => (path: string) => {
+    if (path === "/v1/search/album") {
+      return { albums: searchable.map(({ releases, ...album }) => album) };
+    }
+    if (path === "/v1/artist/robin") {
+      return {
+        ...robin,
+        albums: [original, ...searchable].map(({ id, title }) => ({
+          id,
+          title,
+          type: "Album",
+          secondaryTypes: ["Soundtrack"],
+        })),
+      };
+    }
+    const album = [original, remake, reissue].find((entry) => path === `/v1/album/${entry.id}`);
+    return album ?? null;
+  };
+  const song = {
+    artistName: "Robin Williams",
+    trackName: "Friend Like Me",
+    albumName: "Aladdin (Original Motion Picture Soundtrack)",
+    artistMbid: "robin",
+    albumMbid: "aladdin-1992",
+    trackMbid: "aladdin-1992-2",
+    durationMs: 200000,
+  };
+
+  stubMetadata(t, respond([remake]));
+  const resolved = await resolveTrackSearchContext(song);
+  assert.notEqual(resolved.albumMbid, "aladdin-2019");
+  assert.equal(resolved.trackMbid, "aladdin-1992-2");
+});
