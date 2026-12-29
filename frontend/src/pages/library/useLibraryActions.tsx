@@ -23,6 +23,9 @@ import { useAlbumListMonitoring } from "../../components/AlbumMonitoring";
 import { useTrackMonitoring } from "../../components/TrackMonitoring";
 import { DotLoader } from "../../components/DotLoader";
 import { FriendSourceDot } from "../../components/FriendSourceDot";
+import Tooltip from "../../components/Tooltip";
+import { leadCreditName, splitCreditNameForMbidCount } from "../../../../lib/artistCredit.ts";
+import { resolveLibraryArtistPath } from "../../navigation/resolveLinks.ts";
 import TooltipButton from "../../components/TooltipButton";
 import type { TrackListRow } from "../../components/TrackList";
 import type { MusicMenu } from "../../components/MusicItemMenu";
@@ -91,6 +94,25 @@ import {
 import type { PlaylistSelection as PlaylistTarget } from "../../components/TrackPlaylistMenu";
 import type { ManualSearchJob } from "../activity/ManualMissingSearchModal.tsx";
 import { queryClient, queryKeys } from "../../queryClient.ts";
+
+// Fork: the songs a removal takes out of the Library, so the player queue drops them.
+function removedTrackIds(removal: LibraryRemoval): (string | number)[] {
+  if (removal.kind === "track") return [removal.entity.id];
+  if (removal.kind === "album") return removal.entity.trackIds;
+  return [];
+}
+
+// Fork: a song credited to several artists links each of them, when the credit splits into as
+// many names as the song has artist IDs.
+function creditParts(label: string | null | undefined, mbids: readonly string[] | undefined) {
+  if (!label || !mbids || mbids.length < 2) return null;
+  const names = splitCreditNameForMbidCount(label, mbids.length);
+  if (names.length !== mbids.length) return null;
+  return names.map((name, index) => ({
+    name,
+    to: resolveLibraryArtistPath({ mbid: mbids[index], name }),
+  }));
+}
 
 const TrackPlaylistPickerContent = lazy(() =>
   import("../../components/TrackPlaylistMenu").then((module) => ({
@@ -412,6 +434,7 @@ export function useLibraryActions({
     togglePlayPause,
     matchesSource,
     updateQueueArtwork,
+    dropLibraryTracks,
   } = useAudioQueue();
   const isRunning = isPlaying || isStarting;
   const getQueueItems = useQueueTrackActions();
@@ -532,7 +555,7 @@ export function useLibraryActions({
     (track: LibraryPageTrack) =>
       reserveUniquePlaylistName(
         staticPlaylists,
-        `${track.artistName || getArtistForAlbum(getAlbumForTrack(track))?.name || "Artist"} Picks`,
+        `${leadCreditName(track.artistName, track.artistMbids) || getArtistForAlbum(getAlbumForTrack(track))?.name || "Artist"} Picks`,
       ),
     [getAlbumForTrack, getArtistForAlbum, staticPlaylists],
   );
@@ -746,6 +769,7 @@ export function useLibraryActions({
         : await deleteRemoteLibraryEntity(removal, deleteFiles);
       if (artistRemains) void invalidateLibraryViews();
       else removeLocalLibraryEntity(removal);
+      dropLibraryTracks?.(removedTrackIds(removal));
       setLibraryRemoval(null);
       showSuccess(formatRemovalSuccessMessage(removal, artistRemains, trackHasFile));
       onRemoved?.(removal);
@@ -757,6 +781,7 @@ export function useLibraryActions({
   }, [
     deleteFiles,
     deletingLibraryEntity,
+    dropLibraryTracks,
     isPreviewLibrary,
     libraryRemoval,
     onRemoved,
@@ -1871,15 +1896,31 @@ export function useLibraryActions({
     album: LibraryAlbum | null | undefined,
     hasFile: boolean,
   ) => {
+    // Fork: a song Aurral couldn't match to a MusicBrainz recording.
+    const unidentified =
+      !trackFriend && track.mbid === null ? (
+        <Tooltip content="Not identified on MusicBrainz">
+          <span
+            className="native-library-track__unmonitored"
+            role="img"
+            aria-label="Not identified"
+          >
+            <Fingerprint aria-hidden="true" />
+          </span>
+        </Tooltip>
+      ) : null;
     if (
       trackFriend ||
       !isUnwatched(trackMonitoring.isMonitored(track, album?.id ?? null), !hasFile)
     )
-      return null;
+      return unidentified;
     return (
-      <span className="native-library-track__unmonitored" role="img" aria-label="Not watching">
-        <EyeOff aria-hidden="true" />
-      </span>
+      <>
+        <span className="native-library-track__unmonitored" role="img" aria-label="Not watching">
+          <EyeOff aria-hidden="true" />
+        </span>
+        {unidentified}
+      </>
     );
   };
 
@@ -1942,7 +1983,11 @@ export function useLibraryActions({
       badge: buildTrackRowBadge(track, trackFriend, album, Boolean(file)),
       downloadStatus: download?.status,
       subtitle: display.artistName,
-      artist: { label: display.artistName, to: display.artistLink },
+      artist: {
+        label: display.artistName,
+        to: display.artistLink,
+        parts: creditParts(display.artistName, track.artistMbids),
+      },
       album: { label: display.albumName, to: display.albumPath },
       cover: { src: display.coverSrc, label: display.albumName, to: display.albumPath },
       time: display.time,

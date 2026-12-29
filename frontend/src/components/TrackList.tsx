@@ -154,7 +154,38 @@ type TrackLinkField = {
   to?: To | null;
   state?: unknown;
   onOpen?: (() => void) | null;
+  // Fork: each artist named in the label, linked on its own.
+  parts?: { name: string; to: To | null }[] | null;
 };
+
+// Fork: "A, B & C" with each name its own link, the joiners kept as written.
+function CreditLinks({
+  label,
+  parts,
+}: {
+  label: string;
+  parts: { name: string; to: To | null }[];
+}) {
+  const pieces: ReactNode[] = [];
+  let rest = label;
+  for (const [index, part] of parts.entries()) {
+    const at = rest.indexOf(part.name);
+    if (at < 0) return <>{label}</>;
+    if (at > 0) pieces.push(rest.slice(0, at));
+    pieces.push(
+      part.to ? (
+        <RouteLink key={index} to={part.to} className="native-library-track__credit">
+          {part.name}
+        </RouteLink>
+      ) : (
+        part.name
+      ),
+    );
+    rest = rest.slice(at + part.name.length);
+  }
+  if (rest) pieces.push(rest);
+  return <>{pieces}</>;
+}
 
 type TrackCoverField = TrackLinkField & { src?: string | null; playLabel?: string };
 
@@ -305,6 +336,13 @@ function TrackCover({
 
 function TrackLink({ link, className }: { link?: TrackLinkField | null; className: string }) {
   if (!link?.label) return <span className={`native-library-track__link ${className}`} />;
+  if (link.parts && link.parts.length > 1) {
+    return (
+      <span className={`native-library-track__link ${className}`}>
+        <CreditLinks label={link.label} parts={link.parts} />
+      </span>
+    );
+  }
   if (link.to) {
     return (
       <RouteLink

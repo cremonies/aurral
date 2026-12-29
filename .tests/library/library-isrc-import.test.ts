@@ -418,3 +418,27 @@ test("edition retagging and explicit track matching write formatted catalog genr
   const afterMatch = await parseFile(albumFile);
   assert.deepEqual(afterMatch.common.genres, ["Ambient", "Downtempo", "Electronic"]);
 });
+
+// Fork: a soundtrack credited to Various Artists isn't found by artist and title.
+test("an untagged Various Artists album finds its release group through its songs' ISRCs", async () => {
+  const { releaseGroupFromIsrcs } = await import("../../backend/services/libraryIndexService.ts");
+  const { getUntaggedLibraryAlbums } = await import("../../backend/services/libraryMediaStore.ts");
+  const folder = path.join(outside, "va-soundtrack");
+  const tags = (isrc: string, title: string, track: string) => ({
+    ISRC: isrc,
+    albumartist: "Various Artists",
+    artist: "Solaris",
+    album: "The Legacy Collection: Daybreak",
+    title,
+    track,
+  });
+  await makeTrack(path.join(folder, "01.flac"), tags("USAAA2400001", "First Light", "1"));
+  await makeTrack(path.join(folder, "02.flac"), tags("USAAA2400002", "Second Wind", "2"));
+  await scanMusicRoot({ rootPath: folder, source: "readonly" });
+
+  const album = getUntaggedLibraryAlbums({ retry: true }).find(
+    (entry) => entry.title === "The Legacy Collection: Daybreak",
+  );
+  assert.ok(album, "the album is untagged and credited to an artist with an ID");
+  assert.equal(await releaseGroupFromIsrcs(album), albumARg);
+});
