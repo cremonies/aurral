@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import * as v from "valibot";
 import { asAppError } from "../../../../lib/errors.ts";
 import { UUID_REGEX } from "../../../../lib/uuid.ts";
+import { isVariousArtistsCredit } from "../../../../lib/artistCredit.ts";
 import { db } from "../../../config/db-sqlite.ts";
 import type { LibraryAlbumsRow, LibraryArtistsRow } from "../../../db/rows.ts";
 import { noCache } from "../../../middleware/cacheHeaders.ts";
@@ -23,6 +24,12 @@ import {
   searchAlbums,
   searchArtists,
 } from "../../../services/providers/metadataProvider.ts";
+import { libraryManager } from "../../../services/libraryManager.ts";
+import {
+  editionHoldingFiles,
+  ownedRecordings,
+  resolveAlbumMbid,
+} from "../../../services/library/rematch.ts";
 import { withCoverUrls } from "../../../services/releaseGroupCoverService.ts";
 import { listTrackMatches, matchLibraryTrack } from "../../../services/libraryFiles/trackMatch.ts";
 
@@ -75,9 +82,15 @@ async function albumMatches(
   album: LibraryAlbumsRow & { artist_name: string; artist_mbid: string | null },
   query: string,
 ) {
-  const candidates = album.artist_mbid
+  // Fork: Various Artists' discography is every compilation ever, so it never holds the album;
+  // a typed query searches instead of filtering the discography.
+  const discography =
+    Boolean(album.artist_mbid) &&
+    !isVariousArtistsCredit(album.artist_name, album.artist_mbid) &&
+    !query;
+  const candidates = discography
     ? withCoverUrls(
-        (await listArtistAlbums(album.artist_mbid)).map((entry) => ({
+        (await listArtistAlbums(album.artist_mbid ?? "")).map((entry) => ({
           ...entry,
           releaseDate: entry.firstReleaseDate,
           coverUrl: buildImageProxyUrl(entry.cover),
@@ -98,7 +111,7 @@ async function albumMatches(
     candidates.map((entry) => entry.id).filter((id): id is string => Boolean(id)),
   );
   return {
-    source: album.artist_mbid ? ("discography" as const) : ("search" as const),
+    source: discography ? ("discography" as const) : ("search" as const),
     items: candidates.flatMap((entry) =>
       entry.id
         ? [
@@ -117,6 +130,24 @@ async function albumMatches(
         : [],
     ),
   };
+}
+
+// Fork: a match moves the album to the edition holding its files and retags them, so the
+// files follow the match. A failed retag keeps the match and says why.
+async function retagMatchedAlbum(
+  albumId: number,
+  album: Awaited<ReturnType<typeof getAlbumByMbid>>,
+) {
+  try {
+    const edition = editionHoldingFiles(album, ownedRecordings(albumId));
+    const result = edition
+      ? await libraryManager.setAlbumEdition(String(albumId), edition.id)
+      : await libraryManager.refreshAlbumTags(String(albumId));
+    if ("error" in result) return { ok: false as const, error: result.error };
+    return { ok: true as const, releaseMbid: result.releaseMbid, edition: edition?.id ?? null };
+  } catch (error) {
+    return { ok: false as const, error: asAppError(error)?.message || "Retag failed" };
+  }
 }
 
 export default new Hono<AppEnv>()
@@ -219,34 +250,28 @@ export default new Hono<AppEnv>()
       }
       let musicbrainzTitle = null;
       let matchedAlbumGenres: string[] | null = null;
+      let groupMbid = mbid;
+      let matchedAlbum: Awaited<ReturnType<typeof getAlbumByMbid>> | null = null;
       if (mbid) {
         try {
-          const fetchedAlbum = await getAlbumByMbid(mbid);
-          musicbrainzTitle = fetchedAlbum.title || null;
-          matchedAlbumGenres = fetchedAlbum.genres;
-        } catch (error) {
-          if (isMetadataNotFoundError(error)) {
-            return c.json({ error: "MusicBrainz has no release group with that ID" }, 404);
+          const resolved = await resolveAlbumMbid(mbid);
+          if (!resolved) {
+            return c.json({ error: "MusicBrainz has no album or release with that ID" }, 404);
           }
+          groupMbid = resolved.mbid;
+          matchedAlbum = resolved.album;
+          musicbrainzTitle = resolved.album.title || null;
+          matchedAlbumGenres = resolved.album.genres;
+        } catch {
           return c.json(providerUnavailable, 503);
         }
       }
-      const result = setLibraryAlbumReleaseGroup(albumId, mbid);
-      if (!result.album) {
-        if (result.error === "tagged") {
-          return c.json(
-            {
-              error:
-                "This album's files are tagged with a MusicBrainz release. Retag them to change the match.",
-            },
-            409,
-          );
-        }
-        return c.json({ error: "Album not found" }, 404);
+      const result = setLibraryAlbumReleaseGroup(albumId, groupMbid, { allowTagged: true });
+      if (!result.album) return c.json({ error: "Album not found" }, 404);
+      if (groupMbid && matchedAlbumGenres) {
+        recordCatalogGenres("album", groupMbid, matchedAlbumGenres);
       }
-      if (mbid && matchedAlbumGenres) {
-        recordCatalogGenres("album", mbid, matchedAlbumGenres);
-      }
+      const retag = matchedAlbum ? await retagMatchedAlbum(result.album.id, matchedAlbum) : null;
       return c.json(
         {
           id: result.album.id,
@@ -254,6 +279,7 @@ export default new Hono<AppEnv>()
           releaseGroupMbid: result.album.release_group_mbid,
           musicbrainzTitle,
           merged: result.merged,
+          retag,
         },
         200,
       );
