@@ -124,3 +124,13 @@ replaced by YouTube copies. The fork accepts the file when it names the requeste
 by its artist, within 2 seconds of its length, from an album with a different track count.
 Needs deemix's **Track Total** tag turned on. Code: `isSameSongFromAnotherEdition` in
 `backend/services/trackMatching/nativeMatcher.ts`.
+
+## Soundtracks with the same name as a remake
+
+When an imported song's catalogue ID points to an album the source names differently, Aurral
+searches for the album by the source's name. Remakes reuse soundtrack names ("Aladdin (Original
+Motion Picture Soundtrack)" is the 1992 and the 2019 film; Moana 2016 and 2026), so the search
+landed on the remake and the song took the remake's recording, length and tags. With the
+recording verified, the fork only accepts a searched album that lists that recording, and falls
+back to the recording's own album when the one it found doesn't. Code: `holdsRecording` and
+`keepRecordingAlbum` in `backend/services/downloadJobs/trackSearchContext.ts`.
