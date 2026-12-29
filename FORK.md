@@ -217,3 +217,17 @@ gives no language, never a guess.
   "Let It Go") only after the rest run out.
 
 Radio plays songs from the Library itself, and Discover recommends artists, so neither filters.
+
+## Library touches
+
+- **Soundtracks found through their songs.** Each scan still matches untagged albums one at a
+  time and stops at the first unreachable lookup (upstream). An album its artist and title
+  don't find (Various Artists, or "Walt Disney Records The Legacy Collection: Pocahontas") now
+  takes the album its songs' ISRCs name, when that album lists most of their recordings. Code:
+  `releaseGroupFromIsrcs` in `backend/services/libraryIndexService.ts`.
+- **"Not identified" marks.** A fingerprint icon marks an album without a MusicBrainz album and
+  a song without a MusicBrainz recording.
+- **Each credited artist is a link** in Library song lists, when the credit splits into as many
+  names as the song has artist IDs. Code: `creditParts` and `CreditLinks`.
+- **Picks playlists** are named after the lead artist (`leadCreditName` in `lib/artistCredit.ts`).
+- **Deleting songs or an album drops them from the player queue** (`dropLibraryTracks`).

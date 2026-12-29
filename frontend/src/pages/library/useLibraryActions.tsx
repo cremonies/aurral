@@ -23,6 +23,7 @@ import { useAlbumListMonitoring } from "../../components/AlbumMonitoring";
 import { useTrackMonitoring } from "../../components/TrackMonitoring";
 import { DotLoader } from "../../components/DotLoader";
 import { FriendSourceDot } from "../../components/FriendSourceDot";
+import Tooltip from "../../components/Tooltip";
 import TooltipButton from "../../components/TooltipButton";
 import type { TrackListRow } from "../../components/TrackList";
 import type { MusicMenu } from "../../components/MusicItemMenu";
@@ -1871,15 +1872,31 @@ export function useLibraryActions({
     album: LibraryAlbum | null | undefined,
     hasFile: boolean,
   ) => {
+    // Fork: a song Aurral couldn't match to a MusicBrainz recording.
+    const unidentified =
+      !trackFriend && track.mbid === null ? (
+        <Tooltip content="Not identified on MusicBrainz">
+          <span
+            className="native-library-track__unmonitored"
+            role="img"
+            aria-label="Not identified"
+          >
+            <Fingerprint aria-hidden="true" />
+          </span>
+        </Tooltip>
+      ) : null;
     if (
       trackFriend ||
       !isUnwatched(trackMonitoring.isMonitored(track, album?.id ?? null), !hasFile)
     )
-      return null;
+      return unidentified;
     return (
-      <span className="native-library-track__unmonitored" role="img" aria-label="Not watching">
-        <EyeOff aria-hidden="true" />
-      </span>
+      <>
+        <span className="native-library-track__unmonitored" role="img" aria-label="Not watching">
+          <EyeOff aria-hidden="true" />
+        </span>
+        {unidentified}
+      </>
     );
   };
 
