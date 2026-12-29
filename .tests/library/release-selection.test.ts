@@ -131,6 +131,24 @@ test("an album's own-titled releases outrank regional editions that outnumber th
   };
   // Three regional releases share a longer tracklist, but the album is the worldwide one.
   assert.equal(selectAlbumRelease(album)?.id, "worldwide");
-  // Without the album's title, the commonest tracklist still decides.
-  assert.equal(selectAlbumRelease({ releases: album.releases })?.id, "japan");
+  // Without the album's title, the server's language still keeps out the Japanese ones.
+  assert.equal(selectAlbumRelease({ releases: album.releases })?.id, "worldwide");
+});
+
+test("an album's standard edition is one in the server's language when its releases differ", () => {
+  const sold = (id: string, country: string, lengths: number[]) => ({
+    ...fixtureRelease({ id, format: "Digital Media", discs: 1, lengths }),
+    country: [country],
+  });
+  const longer = [...AGREEING_LENGTHS, 180000];
+  // Two Spanish pressings outnumber the one American, all titled alike.
+  const album = {
+    title: "POMPEII // UTILITY",
+    releases: [
+      sold("us", "United States", AGREEING_LENGTHS),
+      sold("es-1", "Spain", longer),
+      sold("es-2", "Spain", longer),
+    ],
+  };
+  assert.equal(selectAlbumRelease(album)?.id, "us");
 });

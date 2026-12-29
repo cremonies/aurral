@@ -1,3 +1,4 @@
+import { languageOfRelease, preferredLanguage } from "./language.ts";
 import { foldDiacritics, hasNonAscii } from "./searchText.ts";
 import { isUnknownTitle } from "./trackMatching.ts";
 export { foldDiacritics, hasNonAscii };
@@ -374,12 +375,19 @@ function tally<T, K>(releases: T[], key: (release: T) => K) {
 // that keeps every standard track and is at most twice as long, which leaves
 // out box sets.
 // Fork: the releases titled like the album, when any are.
+// Then, of those, the ones not plainly in another language than the server's.
 function mainEditionReleases(pool: NormalizedRelease[], title: unknown) {
   const albumTitle = getNormalizedText(title);
   const titled = albumTitle
     ? pool.filter((release) => getNormalizedText(release.title) === albumTitle)
     : [];
-  return titled.length > 0 ? titled : pool;
+  const main = titled.length > 0 ? titled : pool;
+  const preferred = preferredLanguage();
+  const own = main.filter((release) => {
+    const language = languageOfRelease(release);
+    return language === null || language === preferred;
+  });
+  return own.length > 0 ? own : main;
 }
 
 // Fork: a soundtrack's regional editions each add a local song, so three 33-track

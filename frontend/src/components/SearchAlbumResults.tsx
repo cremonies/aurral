@@ -22,6 +22,8 @@ export type SearchAlbum = {
   monitored?: boolean;
   trackFileCount?: number;
   requestable?: boolean;
+  // Fork: the album's language, when the server could tell.
+  language?: string | null;
 };
 
 type AlbumActionProps = {
@@ -60,9 +62,15 @@ function getReleaseYear(releaseDate: string | null | undefined) {
   return String(releaseDate || "").match(/^\d{4}/)?.[0] ?? null;
 }
 
-function getAlbumCardMeta(album: Pick<SearchAlbum, "artistName" | "releaseDate" | "primaryType">) {
+function getAlbumCardMeta(
+  album: Pick<SearchAlbum, "artistName" | "releaseDate" | "primaryType" | "language">,
+) {
   const type = getReleaseTypeLabel(album);
-  return [album.artistName, type === "Album" ? getReleaseYear(album.releaseDate) : type]
+  return [
+    album.artistName,
+    type === "Album" ? getReleaseYear(album.releaseDate) : type,
+    album.language,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -104,7 +112,12 @@ export function SearchAlbumCard({
       coverUrl={album.coverUrl}
       detail={
         featured || row
-          ? [getReleaseTypeLabel(album), album.artistName, getReleaseYear(album.releaseDate)]
+          ? [
+              getReleaseTypeLabel(album),
+              album.artistName,
+              getReleaseYear(album.releaseDate),
+              album.language,
+            ]
               .filter(Boolean)
               .join(" · ")
           : getAlbumCardMeta(album)
