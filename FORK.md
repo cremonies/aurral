@@ -175,3 +175,12 @@ The Library lists album artists, so a song's other singers have no Library page 
 playlist link said "Couldn't find Dwayne Johnson in your library". Artist and album links now
 fall back to the catalogue page. Code: `catalogArtist` in
 `frontend/src/navigation/resolveLinks.ts`.
+
+## MusicBrainz sees the fork's own name
+
+MusicBrainz answered every request named `Aurral/…` with 503 for days, while a request with
+another name got 200 from the same NAS at the same moment. Its rules ask for an app name and a
+way to reach the maintainer, so the fork sends `cremonies-music/<version> ( https://github.com/cremonies )`.
+Set `AURRAL_MUSICBRAINZ_USER_AGENT` to use your own, e.g.
+`my-music/1.0 ( you@example.com )`. Code: `resolveMusicbrainzUserAgent` in
+`backend/services/apiClients/musicbrainzHttp.ts`.

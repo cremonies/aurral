@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { http } from "../../../lib/http.ts";
 import { asAppError } from "../../../lib/errors.ts";
-import { APP_NAME, APP_VERSION, MUSICBRAINZ_API } from "../../config/constants.ts";
+import { APP_VERSION, MUSICBRAINZ_API } from "../../config/constants.ts";
 import { readOne, type LooseIntegrationSchema } from "../integrationData.ts";
 import { createOutagePause } from "./outagePause.ts";
 import createRateLimiter from "./rateLimiter.ts";
@@ -33,7 +33,17 @@ export const releaseGroupSchema = v.looseObject({
   "artist-credit": artistCreditSchema,
 });
 
-const USER_AGENT = `${APP_NAME}/${APP_VERSION} ( https://github.com/lklynet/aurral )`;
+// Fork: MusicBrainz answers every request named "Aurral/…" with 503 (tested from two
+// networks; another name got 200 at the same moment). Its rules ask for an app name and
+// a way to reach its maintainer, so the fork names itself, and AURRAL_MUSICBRAINZ_USER_AGENT
+// can name you instead ("my-music/1.0 ( you@example.com )").
+export function resolveMusicbrainzUserAgent(override = process.env.AURRAL_MUSICBRAINZ_USER_AGENT) {
+  const own = String(override || "").trim();
+  // No "Aurral" anywhere in it: a block may match the name or the upstream link.
+  return own || `cremonies-music/${APP_VERSION} ( https://github.com/cremonies )`;
+}
+
+const USER_AGENT = resolveMusicbrainzUserAgent();
 
 const request = (
   path: string,
