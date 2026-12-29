@@ -34,6 +34,7 @@ import {
 import {
   getAlbumByMbid,
   getCachedAlbumByMbid,
+  lookupIds,
   resolveAlbumByArtistAndTitle,
 } from "./providers/metadataProvider.ts";
 import { selectAlbumRelease } from "./providers/metadataRanking.ts";
@@ -293,6 +294,43 @@ function holdsMostSongs(album: UntaggedLibraryAlbum, group: NormalizedAlbum) {
   return held.length * 2 >= album.files.length;
 }
 
+// Fork: a soundtrack credited to Various Artists, or titled unlike its release group ("Walt
+// Disney Records The Legacy Collection: Pocahontas"), isn't found by artist and title. Its
+// songs' ISRCs name their album in the catalogue; the album most of them name, if it lists
+// most of their recordings, is this album's.
+const albumIsrcsStmt = db.prepare<[number], { isrc: string }>(
+  `SELECT DISTINCT upper(json_extract(track.metadata_json, '$.tags.isrcs[0]')) AS isrc
+   FROM library_album_tracks AS link
+   JOIN library_tracks AS track ON track.id = link.track_id
+   JOIN library_media_files AS media ON media.track_id = track.id
+     AND media.album_id = link.album_id AND media.available = 1
+   WHERE link.album_id = ? AND json_valid(track.metadata_json)
+     AND json_extract(track.metadata_json, '$.tags.isrcs[0]') IS NOT NULL`,
+);
+
+export async function releaseGroupFromIsrcs(album: UntaggedLibraryAlbum) {
+  const isrcs = albumIsrcsStmt.all(album.id).map((row) => row.isrc);
+  if (isrcs.length === 0) return null;
+  const found = await lookupIds(isrcs.map((isrc) => `isrc:${isrc}`));
+  const votes = new Map<string, number>();
+  for (const { albumMbid } of found.values()) {
+    if (albumMbid) votes.set(albumMbid, (votes.get(albumMbid) ?? 0) + 1);
+  }
+  const [top] = [...votes].sort((left, right) => right[1] - left[1]);
+  if (!top || top[1] * 2 < isrcs.length) return null;
+  const group = await getAlbumByMbid(top[0], { withFallbackReleases: true });
+  // The ISRCs' recordings, not the album's credit, show the songs are on it.
+  const listed = new Set(
+    group.releases.flatMap((release) =>
+      release.tracks.flatMap((track) => [track.recordingId, ...track.oldRecordingIds]),
+    ),
+  );
+  const held = [...found.values()].filter(
+    ({ trackMbid, albumMbid }) => albumMbid === top[0] && trackMbid && listed.has(trackMbid),
+  ).length;
+  return held * 2 >= isrcs.length ? top[0] : null;
+}
+
 // An untagged album of a linked artist takes the release group of its title
 // that holds at least half of its songs, so it lists its tracks like a tagged
 // album.
@@ -315,6 +353,17 @@ async function matchUntaggedLibraryAlbums(retry: boolean) {
         error,
       );
       break;
+    }
+    if (!releaseGroup) {
+      try {
+        releaseGroup = await releaseGroupFromIsrcs(album);
+      } catch (error) {
+        logProviderUnavailable(
+          "Stopped matching untagged albums; metadata provider unavailable",
+          error,
+        );
+        break;
+      }
     }
     if (!releaseGroup) noteLibraryAlbumLookup(album.id, album.basis);
     else if (assignLibraryAlbumReleaseGroup(album.id, releaseGroup) != null) changed = true;

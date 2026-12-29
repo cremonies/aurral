@@ -1141,6 +1141,18 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
     [dispatch],
   );
 
+  const dropLibraryTracks = useCallback(
+    (trackIds: readonly (string | number)[]) => {
+      const gone = new Set(trackIds.map(String));
+      for (const entry of stateRef.current.queue) {
+        if (entry.libraryTrackId != null && gone.has(String(entry.libraryTrackId))) {
+          dispatch({ type: "REMOVE_MISSING", entryId: entry.entryId, autoplay: false });
+        }
+      }
+    },
+    [dispatch],
+  );
+
   const reorderUpcoming = useCallback(
     (entryIds: string[]) => {
       dispatch({ type: "REORDER_UPCOMING", entryIds });
@@ -2082,12 +2094,14 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
       queueNext,
       addToQueue,
       removeFromQueue,
+      dropLibraryTracks,
       reorderUpcoming,
       clearUpcoming,
       updateQueueArtwork,
       pickUpQueueElsewhere: pickUpRemote,
     }),
     [
+      dropLibraryTracks,
       addToQueue,
       clearQueue,
       clearUpcoming,

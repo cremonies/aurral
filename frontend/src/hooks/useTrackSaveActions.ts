@@ -1,3 +1,4 @@
+import { leadCreditName } from "../../../lib/artistCredit.ts";
 import { currentTrackDownload } from "./useActiveDownloads";
 import { retryTrack } from "./useTrackDownload";
 import { refreshTrackAvailability } from "../utils/libraryScanRefresh";
@@ -69,8 +70,11 @@ export function useTrackSaveActions() {
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
 
   const getDefaultPlaylistName = useCallback(
-    (track: Pick<SaveTrack, "artistName"> | undefined) =>
-      reserveUniquePlaylistName(staticPlaylists, `${track?.artistName || "Artist"} Picks`),
+    (track: (Pick<SaveTrack, "artistName"> & { artistMbids?: string[] }) | undefined) =>
+      reserveUniquePlaylistName(
+        staticPlaylists,
+        `${leadCreditName(track?.artistName, track?.artistMbids) || "Artist"} Picks`,
+      ),
     [staticPlaylists],
   );
 

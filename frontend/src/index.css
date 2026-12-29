@@ -12954,3 +12954,15 @@ button.section-show-all {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Fork: each artist in a song's credit is its own link. */
+.native-library-track__credit {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .native-library-track__credit:hover {
+    text-decoration: underline;
+  }
+}

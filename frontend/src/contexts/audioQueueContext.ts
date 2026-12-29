@@ -165,6 +165,8 @@ export type AudioQueueValue = {
     options?: { source?: QueueSource | null },
   ) => false | "started" | "queued";
   removeFromQueue: (entryId: string) => void;
+  // Fork: songs deleted from the Library leave the queue.
+  dropLibraryTracks?: (trackIds: readonly (string | number)[]) => void;
   reorderUpcoming: (entryIds: string[]) => void;
   clearUpcoming: () => () => void;
   updateQueueArtwork: (

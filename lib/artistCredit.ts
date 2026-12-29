@@ -194,3 +194,18 @@ export function resolveTrackPerformer(
     inheritedAlbumArtist,
   };
 }
+
+// Fork: the first artist of a credit, for names like "Angela Lansbury Picks". A credit splits
+// only into as many names as it has artist IDs, so "Earth, Wind & Fire" stays whole.
+export function leadCreditName(
+  artistName: string | null | undefined,
+  artistMbids: readonly string[] | null | undefined,
+) {
+  const count = artistMbids?.length ?? 0;
+  const names = splitCreditNameForMbidCount(artistName, count);
+  if (names[0]) return names[0];
+  // A name with its own joiners ("The Chorus of Beauty and the Beast") splits into too many
+  // parts; the lead is still what comes before the first joiner.
+  const lead = count > 1 ? text(artistName).split(ALL_CREDIT_JOINER)[0] : "";
+  return lead || text(artistName);
+}
