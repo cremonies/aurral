@@ -114,3 +114,42 @@ the listener's own Library (including their playlists). Code: `onlyListenerTrack
 If the Library folder is missing or empty while scans have marked its files unavailable,
 Aurral's daily missing-song search waits instead of downloading the whole Library again.
 Code: `backend/services/libraryRootGuard.ts`, checked in `runMissingTrackSearch`.
+
+## Songs from another edition of the album
+
+Upstream rejects a downloaded file whose track number points at a different song on the
+edition Aurral chose ("sibling-track-index"). Soundtracks number their editions differently
+(songs-only CD against the full digital release), so correct deemix files were thrown away and
+replaced by YouTube copies. The fork accepts the file when it names the requested song exactly,
+by its artist, within 2 seconds of its length, from an album with a different track count.
+deemix files are also accepted at the same count in another order (Turning Red's Japanese
+edition puts its own song first): their tags come from Deezer's catalogue, never shifted by
+hand. Soulseek files still need a different count. Needs deemix's **Track Total** tag turned on. Code: `isSameSongFromAnotherEdition` in
+`backend/services/trackMatching/nativeMatcher.ts`.
+
+## Soundtracks with the same name as a remake
+
+When an imported song's catalogue ID points to an album the source names differently, Aurral
+searches for the album by the source's name. Remakes reuse soundtrack names ("Aladdin (Original
+Motion Picture Soundtrack)" is the 1992 and the 2019 film; Moana 2016 and 2026), so the search
+landed on the remake and the song took the remake's recording, length and tags. With the
+recording verified, the fork only accepts a searched album that lists that recording, and falls
+back to the recording's own album when the one it found doesn't. Code: `holdsRecording` and
+`keepRecordingAlbum` in `backend/services/downloadJobs/trackSearchContext.ts`.
+
+## Downloaded playlist songs are watched
+
+Filing an album lists its other songs, unwatched, before their files arrive. A playlist song
+downloaded after that landed on its listed row and kept the row's flag, so every playlist song
+after the first on an album showed as "Not watching". A file Aurral downloads now watches its
+song when it is first indexed; rescans leave songs the listener unwatched alone. Code:
+`watchDownloadedSong` in `backend/services/libraryFileScanner.ts`.
+
+## Albums Aurral could not read keep deemix's album artist
+
+When MusicBrainz is unavailable, a track knows its album only by name. Aurral then wrote the
+song's own singer as the album artist, so a soundtrack split into one album per singer
+(Pocahontas, Disney Classics). A deemix track without an album ID now keeps the album tags
+deemix wrote. Turn on deemix's **Save only the main album artist**, or a cast album is credited
+to "Alan Menken, The Little Mermaid - Cast, Disney" as one artist. Code: `keepsDeliveredAlbum`
+in `backend/services/download/sourcePipeline.ts`.
