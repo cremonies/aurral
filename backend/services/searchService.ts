@@ -1,3 +1,4 @@
+import { withAlbumLanguages } from "./albumLanguages.ts";
 import { getTagArtists } from "./musicDataSource/index.ts";
 import { buildImageProxyUrl } from "./imageProxyService.ts";
 import { selectBestArtistImage } from "./imageRanking.ts";
@@ -179,14 +180,17 @@ export async function searchAlbums(
     offset: result.offset,
     hasMore: result.offset + result.items.length < result.count,
     items: withCoverUrls(
-      result.items.map((item) => {
-        const status = item.id ? statuses.get(item.id) : undefined;
-        return {
-          ...normalizeAlbumItem(item),
-          inLibrary: status !== undefined,
-          status: status ?? "missing",
-        };
-      }),
+      await withAlbumLanguages(
+        result.items.map((item) => {
+          const status = item.id ? statuses.get(item.id) : undefined;
+          return {
+            ...normalizeAlbumItem(item),
+            inLibrary: status !== undefined,
+            status: status ?? "missing",
+          };
+        }),
+        { signal: options.signal },
+      ),
     ),
   };
 }

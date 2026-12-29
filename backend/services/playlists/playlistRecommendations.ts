@@ -1,3 +1,4 @@
+import { isOtherLanguage } from "../../../lib/language.ts";
 import { createHash } from "node:crypto";
 import { audioAnalysisEnabled } from "../../config/constants.ts";
 import { db } from "../../config/db-sqlite.ts";
@@ -472,8 +473,16 @@ function recommendationPool(
   const seenMbids = new Set(tracks.map((track) => normalizeMbid(track.trackMbid)));
   const artistCounts = new Map<string, number>();
   const selected: CatalogTrack[] = [];
+  // Fork: songs plainly in another language than the server's (a Japanese "Let It Go") wait
+  // until the rest run out.
+  const otherLanguage: CatalogTrack[] = [];
 
   function add(candidates: CatalogTrack[]) {
+    otherLanguage.push(...candidates.filter((track) => isOtherLanguage(track.trackName)));
+    addEach(candidates.filter((track) => !isOtherLanguage(track.trackName)));
+  }
+
+  function addEach(candidates: CatalogTrack[]) {
     for (const track of candidates) {
       if (selected.length >= limit) break;
       if (matchesArtistKeys(track, blockedArtists)) continue;
@@ -491,7 +500,7 @@ function recommendationPool(
       selected.push(track);
     }
   }
-  return { selected, add };
+  return { selected, add, addOtherLanguages: () => addEach(otherLanguage) };
 }
 
 export async function getStaticPlaylistRecommendations(
@@ -537,6 +546,7 @@ export async function getStaticPlaylistRecommendations(
     pool.add(interleaveLists(...lists.map((list) => (refresh ? shuffle(list) : list))));
   }
 
+  pool.addOtherLanguages();
   const result: RecommendationResult = {
     source,
     tracks: withOwnedTracks(pool.selected),

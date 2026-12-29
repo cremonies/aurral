@@ -132,5 +132,8 @@ test("translated editions with a local bonus song do not outvote the album's own
     release("original", title, 3),
   ];
   assert.equal(selectAlbumRelease({ title, releases })?.title, title);
-  assert.equal(selectAlbumRelease({ title: "Another title", releases })?.tracks.length, 4);
+  // Fork: without the album's own title, the server's language (en) still keeps the
+  // translated editions from deciding it.
+  assert.equal(selectAlbumRelease({ title: "Another title", releases })?.tracks.length, 3);
 });
+

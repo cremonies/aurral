@@ -307,6 +307,7 @@ function buildAlbumMatchGroups(
     title: item.title,
     detail: joinDetail(
       item.year,
+      item.language,
       !fromDiscography && item.type,
       ...item.secondaryTypes,
       item.libraryAlbumId != null &&

@@ -1,3 +1,4 @@
+import { languageOfRelease, preferredLanguage } from "./language.ts";
 import { foldDiacritics, hasNonAscii } from "./searchText.ts";
 import { isUnknownTitle } from "./trackMatching.ts";
 export { foldDiacritics, hasNonAscii };
@@ -381,6 +382,17 @@ function releasesWithAlbumTitle(pool: NormalizedRelease[], albumTitle: unknown) 
 // like CD and digital copies. The expanded edition is the longest one
 // that keeps every standard track and is at most twice as long, which leaves
 // out box sets.
+// Fork: of the releases that decide the standard edition, the ones not plainly in another
+// language than the server's, when any are.
+function inServerLanguage(pool: NormalizedRelease[]) {
+  const preferred = preferredLanguage();
+  const own = pool.filter((release) => {
+    const language = languageOfRelease(release);
+    return language === null || language === preferred;
+  });
+  return own.length > 0 ? own : pool;
+}
+
 export function selectAlbumRelease(
   album: { title?: string | null; releases?: NormalizedRelease[] } | null | undefined,
   { edition = "standard" }: { edition?: string | null } = {},
@@ -395,7 +407,7 @@ export function selectAlbumRelease(
     (release) => String(release.status || "").toLowerCase() === "official",
   );
   const pool = official.length > 0 ? official : candidates;
-  const standardPool = releasesWithAlbumTitle(pool, album?.title);
+  const standardPool = inServerLanguage(releasesWithAlbumTitle(pool, album?.title));
   const [mostCommon] = [...tally(standardPool, (release) => release.tracks.length)].sort(
     ([leftCount, left], [rightCount, right]) => right - left || leftCount - rightCount,
   );
