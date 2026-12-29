@@ -105,6 +105,8 @@ type RecordingCandidate = {
   trackNumber?: unknown;
   discNumber?: unknown;
   trackTotal?: unknown;
+  // Fork: the tags came from a store's own catalogue (deemix writes Deezer's), not from a person.
+  catalogTags?: boolean;
 };
 
 export function normalizeMatchText(value: string | null | undefined) {
@@ -998,7 +1000,9 @@ function classifyVerifiedRecordingDecision(params: {
 // Fork: editions of one album number their tracks differently (a soundtrack's songs-only CD
 // against its full digital release). A file that names the requested song exactly, by its
 // artist, at its length, from an album with a different track count is that song on another
-// edition, not the sibling that sits at its number on the requested edition.
+// edition, not the sibling that sits at its number on the requested edition. Tags from a
+// store's catalogue are never shifted by hand, so there another order with the same count is
+// another edition too (a regional release that swaps in a local-language track).
 function isSameSongFromAnotherEdition(
   request: RecordingRequest,
   observed: RecordingCandidate,
@@ -1010,7 +1014,7 @@ function isSameSongFromAnotherEdition(
   return (
     fileTotal > 0 &&
     requestedTotal > 0 &&
-    fileTotal !== requestedTotal &&
+    (fileTotal !== requestedTotal || observed.catalogTags === true) &&
     exactTitleText(observed.title) === exactTitleText(request.title) &&
     result.evidence.includes("artist") &&
     result.durationGapMs != null &&

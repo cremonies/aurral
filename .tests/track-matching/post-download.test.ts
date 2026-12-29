@@ -421,11 +421,11 @@ test("the requested song from another edition of the album verifies under its ow
     trackNumber: 3,
     albumTrackTitles: songsOnly,
   };
-  const fromFullSoundtrack = (tags: Partial<Tags>) =>
+  const fromFullSoundtrack = (tags: Partial<Tags>, source = "deemix") =>
     validateDownloadedTrackFile({
       request,
       filePath: "/staging/Hakuna Matata.flac",
-      source: "deemix",
+      source,
       options: {
         parseFile: stubParseFile(
           stubParsed(
@@ -445,9 +445,14 @@ test("the requested song from another edition of the album verifies under its ow
   const otherEdition = await fromFullSoundtrack({ trackTotal: 23 });
   assert.equal(otherEdition.decision, POST_DOWNLOAD_DECISIONS.VERIFIED);
 
-  const sameEdition = await fromFullSoundtrack({ trackTotal: songsOnly.length });
-  assert.equal(sameEdition.decision, POST_DOWNLOAD_DECISIONS.CONFLICTED, "same count: a sibling");
-  assert.ok(sameEdition.contradictions?.includes("sibling-track-index"));
+  // Deezer's tags come from its catalogue: the same count in another order is a regional
+  // edition (Turning Red's Japanese release puts its own song first).
+  const reordered = await fromFullSoundtrack({ trackTotal: songsOnly.length });
+  assert.equal(reordered.decision, POST_DOWNLOAD_DECISIONS.VERIFIED, "deemix: another order");
+
+  const handTagged = await fromFullSoundtrack({ trackTotal: songsOnly.length }, "soulseek");
+  assert.equal(handTagged.decision, POST_DOWNLOAD_DECISIONS.CONFLICTED, "same count: a sibling");
+  assert.ok(handTagged.contradictions?.includes("sibling-track-index"));
 
   const otherSong = await fromFullSoundtrack({ trackTotal: 23, title: "Spirit" });
   assert.notEqual(otherSong.decision, POST_DOWNLOAD_DECISIONS.VERIFIED, "a different title");

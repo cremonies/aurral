@@ -533,6 +533,7 @@ function runDownloadedRecordingVerification(params: {
       trackNumber: actual.trackNumber,
       discNumber: actual.discNumber,
       trackTotal: actual.trackTotal,
+      catalogTags: source === "deemix",
     },
     options.release ? { ...MATCH_POLICY, maxDurationGapMs: releaseDurationGapMs } : MATCH_POLICY,
   );
