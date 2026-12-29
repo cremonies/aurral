@@ -241,7 +241,12 @@ export function assignLibraryAlbumReleaseGroup(albumId: number, releaseGroupMbid
 // A release group picked by hand stays the album's: the matcher leaves it,
 // and scans keep the album's untagged files on it. Files tagged with a
 // release keep theirs, so only retagging changes them.
-export function setLibraryAlbumReleaseGroup(albumId: number, releaseGroupMbid: string | null) {
+export function setLibraryAlbumReleaseGroup(
+  albumId: number,
+  releaseGroupMbid: string | null,
+  // Fork: the match route retags the files right after, so tagged albums can be matched again.
+  { allowTagged = false }: { allowTagged?: boolean } = {},
+) {
   const result = db.transaction(() => {
     const album = db
       .prepare<[number], LibraryAlbumsRow & { artist_key: string }>(
@@ -250,7 +255,7 @@ export function setLibraryAlbumReleaseGroup(albumId: number, releaseGroupMbid: s
       )
       .get(albumId);
     if (!album) return { error: "not_found" } as const;
-    if (releaseTaggedAlbumStmt.get(album.id)) return { error: "tagged" } as const;
+    if (!allowTagged && releaseTaggedAlbumStmt.get(album.id)) return { error: "tagged" } as const;
     const fallbackKey = buildFallbackIdentityKey("album", album.artist_key, album.title);
     const key = resolveManualIdentityKey(
       "library_albums",

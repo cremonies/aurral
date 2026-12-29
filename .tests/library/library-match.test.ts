@@ -680,7 +680,8 @@ test("an album whose match was removed by hand stays out of automatic matching",
   assert.ok(!untagged().includes(album.id));
 });
 
-test("album matches are rejected without changing the album when they cannot be applied, including while any of its files is tagged", async () => {
+// Fork: an album whose files are tagged can be matched again; the match retags them.
+test("album matches are rejected without changing the album when they cannot be applied, and a tagged album can be matched again", async () => {
   const { album } = createArtist("Refused Album Artist");
   const root = path.join(musicRoot, "partly-tagged");
   const folder = path.join(root, "Tagged Album Artist", "Mixed Album");
@@ -715,10 +716,10 @@ test("album matches are rejected without changing the album when they cannot be 
     (await updateReleaseGroup(tagged!, OTHER_GROUP)).status,
   ];
 
-  assert.deepEqual(statuses, [404, 400, 409]);
+  assert.deepEqual(statuses, [404, 400, 200]);
   assert.deepEqual(
     [album.id, tagged!].map((id) => albumRow(id)?.release_group_mbid),
-    [null, null],
+    [null, OTHER_GROUP],
   );
 });
 
