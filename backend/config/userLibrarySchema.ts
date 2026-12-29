@@ -152,11 +152,14 @@ export function initializeUserLibraries(db: Database.Database) {
   `);
   // Anything that changes what a listener sees bumps one counter, so each process knows
   // when its cached per-user Library pages are out of date.
+  // Bumps count only while separate Libraries are on, so they cost nothing when they're off;
+  // turning them on bumps the revision itself.
   for (const [table, events] of REVISION_TRIGGERS) {
     for (const [name, event] of events) {
       const trigger = `user_library_revision_${table}_${name}`;
       db.exec(`DROP TRIGGER IF EXISTS ${trigger};
         CREATE TRIGGER ${trigger} AFTER ${event} ON ${table}
+        WHEN EXISTS (SELECT 1 FROM settings WHERE key = 'userLibrary:enabled' AND value = '1')
         BEGIN UPDATE user_library_revision SET revision = revision + 1 WHERE id = 1; END;`);
     }
   }

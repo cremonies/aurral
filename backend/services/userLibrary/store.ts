@@ -242,8 +242,13 @@ let enabledCache: boolean | null = null;
 
 export const userLibrariesEnabled = () => (enabledCache ??= enabledStmt.get()?.value === "1");
 
+const bumpRevisionStmt = db.prepare(
+  "UPDATE user_library_revision SET revision = revision + 1 WHERE id = 1",
+);
+
 export function setUserLibrariesEnabled(enabled: boolean) {
   setEnabledStmt.run(enabled ? "1" : "0");
+  bumpRevisionStmt.run();
   enabledCache = enabled;
   invalidateLibraryQueryCache({ persistedGenres: false });
 }
