@@ -201,3 +201,19 @@ IDs, and keeps the standard edition even when the files are from another. In the
 Code: `backend/services/library/rematch.ts`, `retagMatchedAlbum` in
 `backend/routes/library/handlers/matches.ts`, `useAlbumMatches` in
 `frontend/src/pages/library/MatchModal.tsx`.
+
+## The server's language
+
+Set `AURRAL_LANGUAGE` (an ISO 639-1 code; default `en`) in the compose. The catalogue records no
+language, so `lib/language.ts` reads it from clues: a title's writing system, words that name a
+dub ("Banda sonora en español"), and releases sold in one country. A clue that doesn't settle it
+gives no language, never a guess.
+
+- **Search and Match** look up albums that share a title (MusicBrainz keeps each dub of a
+  soundtrack as its own album: "Pocahontas" in Spanish, French, Hungarian…), label each with its
+  language, and list other languages after the rest. Code: `backend/services/albumLanguages.ts`.
+- **Editions**: the standard edition is chosen among releases not plainly in another language.
+- **Playlist recommendations and Flows** pick songs plainly in another language (a Japanese
+  "Let It Go") only after the rest run out.
+
+Radio plays songs from the Library itself, and Discover recommends artists, so neither filters.

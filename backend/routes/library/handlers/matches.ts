@@ -30,6 +30,7 @@ import {
   ownedRecordings,
   resolveAlbumMbid,
 } from "../../../services/library/rematch.ts";
+import { withAlbumLanguages } from "../../../services/albumLanguages.ts";
 import { withCoverUrls } from "../../../services/releaseGroupCoverService.ts";
 import { listTrackMatches, matchLibraryTrack } from "../../../services/libraryFiles/trackMatch.ts";
 
@@ -110,9 +111,10 @@ async function albumMatches(
     "release_group_mbid",
     candidates.map((entry) => entry.id).filter((id): id is string => Boolean(id)),
   );
+  const labelled = await withAlbumLanguages<(typeof candidates)[number]>(candidates);
   return {
     source: discography ? ("discography" as const) : ("search" as const),
-    items: candidates.flatMap((entry) =>
+    items: labelled.flatMap((entry) =>
       entry.id
         ? [
             {
@@ -125,6 +127,7 @@ async function albumMatches(
               year: entry.releaseDate?.slice(0, 4) || null,
               coverUrl: entry.coverUrl,
               libraryAlbumId: inLibrary.get(entry.id) ?? null,
+              language: entry.language,
             },
           ]
         : [],

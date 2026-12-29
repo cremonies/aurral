@@ -1,3 +1,4 @@
+import { isOtherLanguage } from "../../../lib/language.ts";
 import {
   deezerGetAlbumTracks,
   getDeezerAlbumsForArtist,
@@ -971,7 +972,14 @@ export class FlowTrackSource {
       Math.min(sourceTargets.favorites, targetSize),
     );
     const differentSong = notFavoriteSong(favorites);
-    const pool = (source: FlowSource) => candidateMap[source].filter(differentSong);
+    // Fork: songs plainly in another language than the server's are picked last.
+    const pool = (source: FlowSource) => {
+      const songs = candidateMap[source].filter(differentSong);
+      return [
+        ...songs.filter((entry) => !isOtherLanguage(entry.trackName)),
+        ...songs.filter((entry) => isOtherLanguage(entry.trackName)),
+      ];
+    };
     const otherSize = targetSize - favorites.length;
     const usedArtistKeys = new Set(excludeArtistKeys);
     const primaryTracks = orderedSources.flatMap((source) =>
