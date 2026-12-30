@@ -1,3 +1,4 @@
+import { languageOfRelease, preferredLanguage } from "./language.ts";
 import type { NormalizedAlbum, NormalizedRelease } from "./metadataMappers.ts";
 import {
   compareReleaseQuality,
@@ -56,7 +57,13 @@ export function albumEditions(
   currentLibraryRelease: NormalizedRelease | null = null,
 ) {
   const standard = selectAlbumRelease(group);
-  const whole = group.releases.filter(listsEveryTrack);
+  // Fork: editions plainly in another language than the server's are not offered.
+  const listed = group.releases.filter(listsEveryTrack);
+  const own = listed.filter((release) => {
+    const language = languageOfRelease(release);
+    return language === null || language === preferredLanguage() || release.id === standard?.id;
+  });
+  const whole = own.length > 0 ? own : listed;
   const selectable = whole.filter((release) => isOfficial(release) || isPseudoRelease(release));
   const pressings = Map.groupBy(selectable.length ? selectable : whole, editionGroupKey);
   const editions = [...pressings].map(([, releases]) => {

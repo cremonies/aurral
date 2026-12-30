@@ -209,6 +209,9 @@ language, so `lib/language.ts` reads it from clues: a title's writing system, wo
 dub ("Banda sonora en español"), and releases sold in one country. A clue that doesn't settle it
 gives no language, never a guess.
 
+- **Search** leaves out albums and songs in another language (unless that is all it found),
+  and **artist and label pages** and the **edition picker** leave out releases plainly in
+  another language. **Match** still lists them, last, so any album can be matched.
 - **Search and Match** look up albums that share a title (MusicBrainz keeps each dub of a
   soundtrack as its own album: "Pocahontas" in Spanish, French, Hungarian…), label each with its
   language, and list other languages after the rest. Code: `backend/services/albumLanguages.ts`.
