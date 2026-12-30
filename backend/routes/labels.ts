@@ -1,3 +1,4 @@
+import { isOtherLanguage } from "../../lib/language.ts";
 import { Hono } from "hono";
 import * as v from "valibot";
 import { asAppError } from "../../lib/errors.ts";
@@ -58,26 +59,29 @@ export default new Hono<AppEnv>()
       const statuses = albumStatusesByReference(
         label.releases.map((release) => release.id).filter(Boolean),
       );
-      const releases = label.releases.map((release) => {
-        const status = statuses.get(release.id);
-        const isVariousArtists = release.artistId === VARIOUS_ARTISTS_MBID;
-        return {
-          type: "album" as const,
-          id: release.id,
-          title: release.title,
-          artistName: release.artistName,
-          artistMbid: release.artistId,
-          releaseDate: release.releaseDate,
-          primaryType: release.type,
-          secondaryTypes: release.secondaryTypes,
-          coverUrl: buildImageProxyUrl(release.cover),
-          catalogNumber: release.catalogNumber,
-          listeners: release.listeners,
-          inLibrary: status !== undefined,
-          status: status ?? "missing",
-          isVariousArtists,
-        };
-      });
+      // Fork: a label's releases plainly in another language than the server's are left off.
+      const releases = label.releases
+        .filter((release) => !isOtherLanguage(release.title))
+        .map((release) => {
+          const status = statuses.get(release.id);
+          const isVariousArtists = release.artistId === VARIOUS_ARTISTS_MBID;
+          return {
+            type: "album" as const,
+            id: release.id,
+            title: release.title,
+            artistName: release.artistName,
+            artistMbid: release.artistId,
+            releaseDate: release.releaseDate,
+            primaryType: release.type,
+            secondaryTypes: release.secondaryTypes,
+            coverUrl: buildImageProxyUrl(release.cover),
+            catalogNumber: release.catalogNumber,
+            listeners: release.listeners,
+            inLibrary: status !== undefined,
+            status: status ?? "missing",
+            isVariousArtists,
+          };
+        });
       return c.json(
         {
           id: label.id,
@@ -89,7 +93,7 @@ export default new Hono<AppEnv>()
           offset: label.offset,
           limit: label.limit,
           sort,
-          hasMore: label.offset + releases.length < label.filteredCount,
+          hasMore: label.offset + label.releases.length < label.filteredCount,
           releases,
         },
         200,
