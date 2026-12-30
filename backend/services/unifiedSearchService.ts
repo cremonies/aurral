@@ -9,6 +9,7 @@ import {
 } from "../../lib/catalogSearch.ts";
 export type { TrackSearchResult, UnifiedSearchItem } from "../../lib/catalogSearch.ts";
 import { db } from "../config/db-sqlite.ts";
+import { withAlbumLanguages } from "./albumLanguages.ts";
 import type { PlayEventsRow } from "../db/rows.ts";
 import { resolveTrackPerformer } from "../../lib/artistCredit.ts";
 import { canAccessCollections } from "../../lib/permissions.ts";
@@ -225,6 +226,8 @@ export async function searchUnified(
   if (cached) return respond(cached);
   const result = query ? await searchCatalog(query, signal, musicbrainz) : null;
   if (!result) return respond({ top: null, artists: [], albums: [], tracks: [], labels: [] });
+  // Fork: label same-titled albums with their language and list other languages last.
+  result.catalog.albums = await withAlbumLanguages(result.catalog.albums, { signal });
   if (result.complete) catalogCache.set(cacheKey, result.catalog);
   return respond(result.catalog, result.available ? "ok" : "unavailable");
 }
