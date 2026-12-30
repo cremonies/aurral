@@ -159,6 +159,40 @@ export function languageOfTitle(title: unknown) {
   return null;
 }
 
+// Small words that give away a Latin-script language in song titles ("Colores en el
+// viento", "Das Farbenspiel des Winds"). Words shared by several languages are left out.
+const STOPWORDS: Record<string, readonly string[]> = {
+  en: ["the", "of", "and", "you", "my", "your", "me", "is", "it", "to", "with", "love", "be"],
+  es: ["el", "los", "las", "y", "del", "como", "mi", "tu", "por", "con", "para", "una", "es"],
+  fr: ["le", "les", "et", "du", "des", "au", "aux", "un", "une", "mon", "ton", "pour", "est"],
+  de: ["der", "die", "das", "und", "ich", "du", "mit", "ein", "eine", "auf", "im", "ist", "des"],
+  it: ["il", "di", "lo", "gli", "della", "del", "un", "una", "che", "per", "come", "mio", "sei"],
+  pt: ["o", "os", "da", "do", "das", "dos", "um", "uma", "meu", "teu", "com", "não", "você"],
+  nl: ["het", "een", "van", "en", "ik", "je", "niet", "zijn", "op", "voor", "mijn", "wat"],
+  sv: ["och", "jag", "en", "ett", "på", "till", "som", "med", "är", "min", "av", "inte"],
+  da: ["og", "jeg", "en", "et", "på", "til", "som", "med", "er", "min", "af", "ikke"],
+  pl: ["i", "w", "na", "nie", "jak", "się", "z", "do", "mój", "ty", "to", "czy"],
+};
+
+const WORD = /[\p{L}']+/gu;
+
+// The language most of a list of titles' small words belong to, or null.
+export function languageOfWords(titles: readonly unknown[]) {
+  const words = titles.flatMap(
+    (title) =>
+      String(title ?? "")
+        .toLowerCase()
+        .match(WORD) ?? [],
+  );
+  if (words.length < 6) return null;
+  const scores = Object.entries(STOPWORDS)
+    .map(([code, list]) => [code, words.filter((word) => list.includes(word)).length] as const)
+    .sort((left, right) => right[1] - left[1]);
+  const [top, next] = scores;
+  if (!top || top[1] < 3) return null;
+  return top[1] >= (next?.[1] ?? 0) * 2 ? top[0] : null;
+}
+
 type ReleaseClues = {
   title?: unknown;
   country?: readonly string[] | null;
@@ -173,35 +207,44 @@ const countryLanguage = (country: string) =>
       .replace(/^\[|\]$/g, "")
   ] ?? null;
 
-// A release's language: its title, then most of its track titles, then the one language of
-// the countries it was sold in.
-export function languageOfRelease(release: ReleaseClues) {
-  const fromTitle = languageOfTitle(release.title);
-  if (fromTitle) return fromTitle;
-  const tracks = release.tracks ?? [];
-  if (tracks.length > 0) {
-    const counts = new Map<string, number>();
-    for (const track of tracks) {
-      const code = languageOfTitle(track.title);
-      if (code) counts.set(code, (counts.get(code) ?? 0) + 1);
-    }
-    const [top] = [...counts].sort((a, b) => b[1] - a[1]);
-    if (top && top[1] * 2 > tracks.length) return top[0];
+// The language most of a list of titles is written in, by writing system or dub words.
+function languageOfMostTitles(titles: readonly unknown[]) {
+  const counts = new Map<string, number>();
+  for (const title of titles) {
+    const code = languageOfTitle(title);
+    if (code) counts.set(code, (counts.get(code) ?? 0) + 1);
   }
+  const [top] = [...counts].sort((a, b) => b[1] - a[1]);
+  return top && top[1] * 2 > titles.length ? top[0] : null;
+}
+
+// A release's language: its title, then its track titles' writing or small words, then the
+// one language of the countries it was sold in.
+export function languageOfRelease(release: ReleaseClues) {
+  const titles = (release.tracks ?? []).map((track) => track.title);
+  const found =
+    languageOfTitle(release.title) ?? languageOfMostTitles(titles) ?? languageOfWords(titles);
+  if (found) return found;
   const countries = new Set(
     (release.country ?? []).map(countryLanguage).filter((code): code is string => code !== null),
   );
   return countries.size === 1 ? ([...countries][0] ?? null) : null;
 }
 
-// An album's language: the one language all of its releases that have one agree on.
+// An album's language: the one most of its releases that have one share.
 export function languageOfAlbum(album: { title?: unknown; releases?: readonly ReleaseClues[] }) {
   const fromTitle = languageOfTitle(album.title);
   if (fromTitle) return fromTitle;
-  const found = new Set(
-    (album.releases ?? []).map(languageOfRelease).filter((code): code is string => code !== null),
-  );
-  return found.size === 1 ? ([...found][0] ?? null) : null;
+  const counts = new Map<string, number>();
+  let known = 0;
+  for (const release of album.releases ?? []) {
+    const code = languageOfRelease(release);
+    if (!code) continue;
+    known += 1;
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  const [top] = [...counts].sort((left, right) => right[1] - left[1]);
+  return top && top[1] * 2 > known ? top[0] : null;
 }
 
 // Whether a song or album title is plainly in another language than the preferred one.

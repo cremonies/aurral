@@ -7,6 +7,7 @@ import { getNormalizedText } from "../../lib/metadataRanking.ts";
 import {
   languageName,
   languageOfAlbum,
+  languageOfRelease,
   languageOfTitle,
   preferredLanguage,
 } from "../../lib/language.ts";
@@ -30,22 +31,37 @@ export async function withAlbumLanguages<T extends Titled>(
   const shared = items
     .filter((item) => item.id && (byTitle.get(getNormalizedText(item.title)) ?? 0) > 1)
     .slice(0, MAX_LOOKUPS);
-  const looked = new Map<string, string | null>();
+  const looked = new Map<string, { code: string | null; foreign: boolean }>();
   await pMap(
     shared,
     async (item) => {
       const album = await getAlbumByMbid(String(item.id), { signal }).catch(() => null);
-      looked.set(String(item.id), album ? languageOfAlbum(album) : null);
+      if (album) looked.set(String(item.id), albumLanguage(album, preferred));
     },
     { concurrency: LOOKUP_CONCURRENCY },
   );
   const labelled = items.map((item) => {
-    const code = (item.id && looked.get(item.id)) ?? languageOfTitle(item.title);
-    return { item, code };
+    const found = item.id ? looked.get(item.id) : undefined;
+    const code = found?.code ?? languageOfTitle(item.title);
+    const foreign = found?.foreign ?? (code !== null && code !== preferred);
+    return { item, code, foreign };
   });
-  const other = (code: string | null) => code !== null && code !== preferred;
   return [
-    ...labelled.filter(({ code }) => !other(code)),
-    ...labelled.filter(({ code }) => other(code)),
-  ].map(({ item, code }) => ({ ...item, language: languageName(code) }));
+    ...labelled.filter(({ foreign }) => !foreign),
+    ...labelled.filter(({ foreign }) => foreign),
+  ].map(({ item, code, foreign }) => ({
+    ...item,
+    language: languageName(code) ?? (foreign ? "Other languages" : null),
+  }));
+}
+
+// An album mixing dubs (Hong Kong and Mexico in one) has no one language, but none of its
+// releases is in the server's either.
+function albumLanguage(album: Parameters<typeof languageOfAlbum>[0], preferred: string) {
+  const code = languageOfAlbum(album);
+  if (code) return { code, foreign: code !== preferred };
+  const found = (album.releases ?? [])
+    .map(languageOfRelease)
+    .filter((language): language is string => language !== null);
+  return { code: null, foreign: found.length > 0 && !found.includes(preferred) };
 }
