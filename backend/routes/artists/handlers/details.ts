@@ -1,3 +1,4 @@
+import { isOtherLanguage } from "../../../../lib/language.ts";
 import { Hono, type Context } from "hono";
 import * as v from "valibot";
 import { UUID_REGEX } from "../../../../lib/uuid.ts";
@@ -71,7 +72,11 @@ function buildReleaseGroupsForArtist(
   selectedReleaseTypes: string[] | null,
   discographyOnly: boolean,
 ) {
-  const albums = filterByReleaseTypes(metadataArtist?.albums ?? [], selectedReleaseTypes);
+  // Fork: releases whose title is plainly in another language than the server's (a Japanese
+  // or "Banda sonora" edition) are left off artist pages.
+  const albums = filterByReleaseTypes(metadataArtist?.albums ?? [], selectedReleaseTypes).filter(
+    (album) => !isOtherLanguage(album.title),
+  );
   const discography = discographyOnly
     ? albums.filter((album) => artistReleaseKind(album) !== "archive")
     : albums;
@@ -113,7 +118,9 @@ async function loadArtistDetails(
     selectedReleaseTypes,
     discographyOnly,
   );
-  const totalAppearsOn = metadataArtist?.appearsOn ?? [];
+  const totalAppearsOn = (metadataArtist?.appearsOn ?? []).filter(
+    (album) => !isOtherLanguage(album.title),
+  );
   const appearsOnSlice = coreOnly ? [] : totalAppearsOn.slice(0, appearsOnLimit ?? 24);
   const tagPayload = getArtistTagPayload(metadataArtist);
   return {
