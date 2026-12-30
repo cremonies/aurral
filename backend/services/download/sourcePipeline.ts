@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isOtherLanguage } from "../../../lib/language.ts";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -1109,8 +1110,10 @@ function filedAlbumFiles(job: DownloadJob) {
   return [...new Set(files.map((file) => file.path))];
 }
 
+// Fork: an edition in another language (the Chinese Turning Red soundtrack) carries its own
+// cover; the album's cover comes from the Library instead.
 const resolveTrackCover = async ({ source, candidate }: Step) =>
-  source.tracks?.cover && v.is(trackResult, candidate?.raw)
+  source.tracks?.cover && v.is(trackResult, candidate?.raw) && !isOtherLanguage(candidate.raw.album)
     ? source.tracks.cover(candidate.raw)
     : null;
 
