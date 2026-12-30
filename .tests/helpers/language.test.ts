@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
 import {
   isOtherLanguage,
+  languageOfWords,
   languageOfAlbum,
   languageOfRelease,
   languageOfTitle,
@@ -42,4 +43,42 @@ test("the server's language comes from AURRAL_LANGUAGE, else English", () => {
   assert.equal(isOtherLanguage("レット・イット・ゴー", "en"), true);
   assert.equal(isOtherLanguage("Let It Go", "en"), false);
   assert.equal(isOtherLanguage("レット・イット・ゴー", "ja"), false);
+});
+
+test("a worldwide release's song titles give away a dub's language", () => {
+  const titles = [
+    "Gloria y riqueza",
+    "El barco en el mar",
+    "Como el ritmo del tambor",
+    "Colores en el viento",
+    "Mi destino es el río",
+  ];
+  assert.equal(languageOfWords(titles), "es");
+  assert.equal(
+    languageOfRelease({
+      title: "Pocahontas",
+      country: ["[Worldwide]"],
+      tracks: titles.map((title) => ({ title })),
+    }),
+    "es",
+  );
+  assert.equal(languageOfWords(["Savages", "Farewell", "Execution"]), null);
+  assert.equal(
+    languageOfWords([
+      "Colors of the Wind",
+      "If I Never Knew You",
+      "The Virginia Company",
+      "Mine, Mine, Mine",
+      "Listen with Your Heart",
+    ]),
+    "en",
+  );
+  // Most releases decide an album with one odd edition.
+  assert.equal(
+    languageOfAlbum({
+      title: "Pocahontas",
+      releases: [{ country: ["Spain"] }, { country: ["Spain"] }, { country: ["Hong Kong"] }],
+    }),
+    "es",
+  );
 });
