@@ -58,6 +58,8 @@ export type AlbumSearchResult = {
   secondaryTypes?: string[];
   coverUrl?: string | null;
   inLibrary: boolean;
+  // Fork: the album's language, when the server could tell.
+  language?: string | null;
   recentPlays?: number;
 };
 
