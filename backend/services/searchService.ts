@@ -189,7 +189,7 @@ export async function searchAlbums(
             status: status ?? "missing",
           };
         }),
-        { signal: options.signal },
+        { signal: options.signal, hideOther: true },
       ),
     ),
   };
