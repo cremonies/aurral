@@ -27,6 +27,8 @@ import { getQualityProfile } from "./qualityProfile.ts";
 import type { ReleaseManifest } from "./releaseManifest.ts";
 import { hasUsableSearchCandidates } from "./trackMatching/index.ts";
 import { judgeRelease } from "./trackMatching/releaseJudge.ts";
+import { MATCH_POLICY, titleMatchText, titleSimilarity } from "./trackMatching/nativeMatcher.ts";
+import { coreAlbumTitle } from "./trackMatching/titleText.ts";
 
 const SEARCH_LIMIT = 10;
 const MANUAL_RESULTS = 50;
@@ -123,8 +125,54 @@ async function searchTracks(track: ResolvedTrack, denied: ReadonlySet<string>) {
       logger.warn("deemix", "deemix search failed", { query, error: lastError });
     }
   }
+  if (!hasUsableSearchCandidates({ source: "deemix", results: readable(), request: track })) {
+    const listed = await searchAlbumTracklists(track, denied);
+    mergeSearchResults(found, seen, listed, (result) => result.id);
+  }
   if (lastError && found.length === 0) throw new DownloadSourceError(lastError);
   return readable().map(toResult);
+}
+
+const coreKey = (title: string | null | undefined) => titleMatchText(coreAlbumTitle(title));
+
+// Fork: Deezer's track search leaves some songs out ("Kiss the Girl" by Samuel E. Wright, "One
+// Jump Ahead" by Brad Kane) that its albums still list. When the track queries find nothing
+// usable, the requested album's Deezer tracklists are read for the song; the matcher still
+// judges each one by title, artist and length.
+async function searchAlbumTracklists(
+  track: ResolvedTrack,
+  denied: ReadonlySet<string>,
+): Promise<DeemixTrack[]> {
+  const albumName = String(track.albumName || "").trim();
+  const wanted = coreKey(albumName);
+  if (!wanted) return [];
+  const albums = await deemix()
+    .searchAlbums(coreAlbumTitle(albumName), { limit: SEARCH_LIMIT })
+    .catch((error: unknown) => {
+      logger.warn("deemix", "Album search failed", { error: safeLogDiagnostic(error) });
+      return [];
+    });
+  // Albums named exactly like the request come first, then ones that only start with its name
+  // ("The Little Mermaid Special Edition").
+  const named = albums
+    .filter((album) => coreKey(album.title).startsWith(wanted))
+    .toSorted(
+      (left, right) =>
+        Number(coreKey(right.title) === wanted) - Number(coreKey(left.title) === wanted),
+    );
+  const listed: DeemixTrack[] = [];
+  for (const album of named.slice(0, MAX_ALBUMS)) {
+    const tracks = await deezerAlbum(album.id).then(
+      (found) => found.tracks,
+      () => [],
+    );
+    for (const entry of tracks) {
+      if (denied.has(entry.id)) continue;
+      if (titleSimilarity(track.trackName, entry.title) < MATCH_POLICY.minTitleSimilarity) continue;
+      listed.push({ ...entry, album: entry.album || album.title, albumId: album.id });
+    }
+  }
+  return listed;
 }
 
 const albums = createCache<DeemixAlbum>(10 * 60, 50);

@@ -487,3 +487,60 @@ test("a deemix search refused before it starts moves on to the next source", asy
   assert.match(String(reasons[0]), /^search failed: deemix downloads mp3-128/);
   assert.match(String(reasons[1]), /^album search failed: deemix downloads mp3-128/);
 });
+
+test("a song Deezer's track search leaves out is found in its album's tracklist", async () => {
+  const { getDownloadClient } =
+    await import("../../backend/services/download/downloadClientSettings.ts");
+  const client = getDownloadClient("deemix");
+  vi.spyOn(client, "search").mockImplementation(async () => [
+    {
+      ...albumTrack("Kiss the Girl (Album Version)", 9, { artist: "Samuel E. Wright" }),
+      id: "dance-mix",
+      album: "Mouse House Dance Mixes",
+      durationSec: 174,
+    },
+  ]);
+  const albumSearch = vi
+    .spyOn(client, "searchAlbums")
+    .mockImplementation(async () => [
+      albumEntry(
+        "remake",
+        "The Little Mermaid (Original Motion Picture Soundtrack)",
+        "Alan Menken",
+      ),
+      albumEntry("special", "The Little Mermaid Special Edition", "Alan Menken"),
+      albumEntry("broadway", "Sing Along: Broadway", "Original Cast"),
+    ]);
+  vi.spyOn(client, "getAlbum").mockImplementation(async (id) => ({
+    title: id,
+    artist: "Alan Menken",
+    tracks:
+      id === "special"
+        ? [
+            { ...albumTrack("Under the Sea", 5, { artist: "Samuel E. Wright" }), id: "under" },
+            {
+              ...albumTrack("Kiss the Girl", 9, { artist: "Samuel E. Wright" }),
+              id: "kiss",
+              durationSec: 163,
+            },
+          ]
+        : [{ ...albumTrack("Kiss the Girl", 3, { artist: "Daveed Diggs" }), id: "diggs" }],
+  }));
+
+  const results = await deemixSource.tracks.search(
+    {
+      trackName: "Kiss the Girl",
+      artistName: "Samuel E. Wright",
+      albumName: "The Little Mermaid",
+      durationMs: 161000,
+    } as never,
+    { upgrade: null, denied: new Set() },
+  );
+
+  assert.equal(albumSearch.mock.calls.length, 1);
+  assert.deepEqual(
+    results.map((result) => result.id).toSorted(),
+    ["dance-mix", "diggs", "kiss"],
+    "the tracklists add the album's copies; the matcher picks among them",
+  );
+});
