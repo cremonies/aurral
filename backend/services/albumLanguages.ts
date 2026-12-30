@@ -21,7 +21,11 @@ type Titled = { id?: string | null; title?: string | null };
 
 export async function withAlbumLanguages<T extends Titled>(
   items: T[],
-  { preferred = preferredLanguage(), signal }: { preferred?: string; signal?: AbortSignal } = {},
+  {
+    preferred = preferredLanguage(),
+    signal,
+    hideOther = false,
+  }: { preferred?: string; signal?: AbortSignal; hideOther?: boolean } = {},
 ) {
   const byTitle = new Map<string, number>();
   for (const item of items) {
@@ -46,10 +50,11 @@ export async function withAlbumLanguages<T extends Titled>(
     const foreign = found?.foreign ?? (code !== null && code !== preferred);
     return { item, code, foreign };
   });
-  return [
-    ...labelled.filter(({ foreign }) => !foreign),
-    ...labelled.filter(({ foreign }) => foreign),
-  ].map(({ item, code, foreign }) => ({
+  const own = labelled.filter(({ foreign }) => !foreign);
+  // Search leaves other languages out, unless they are all there is; Match lists them last.
+  const shown =
+    hideOther && own.length > 0 ? own : [...own, ...labelled.filter(({ foreign }) => foreign)];
+  return shown.map(({ item, code, foreign }) => ({
     ...item,
     language: languageName(code) ?? (foreign ? "Other languages" : null),
   }));
