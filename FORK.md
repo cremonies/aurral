@@ -238,3 +238,11 @@ Radio plays songs from the Library itself, and Discover recommends artists, so n
 ## Editions in the album's own language
 
 Album editions in the standard release's own language are kept even when it isn't the server language, so a Japanese album still offers its Japanese editions.
+
+## An album named by one of its editions keeps its IDs
+
+Spotify can name an edition instead of the album, sometimes with the label in front ("Walt Disney Records The Legacy Collection: Pocahontas" for the Legacy Collection edition of the Pocahontas soundtrack). The album the catalogue gives for the song's ISRC now stays when the source's name matches one of its editions, so no album search is needed.
+
+## Downloads skip editions in another language
+
+A deemix or YouTube Music result from an edition in another language than the server's (`AURRAL_LANGUAGE`), such as the Chinese Turning Red soundtrack, is rejected unless the request itself is in that language, or an ISRC or recording ID proves it is the same recording. Soulseek folders are named by their uploaders, so they are not judged this way. A source's cover from such an edition is not written into the file.

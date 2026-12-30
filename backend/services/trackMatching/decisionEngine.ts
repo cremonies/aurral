@@ -22,6 +22,7 @@ import {
 } from "./youtubeEvidence.ts";
 import type { buildSoulseekCandidates, soulseekEntries } from "./providers/soulseekProvider.ts";
 import { isVariousArtistsCredit } from "../../../lib/artistCredit.ts";
+import { languageOfTitle, preferredLanguage } from "../../../lib/language.ts";
 
 export type RawSearchResult = RawCandidate & {
   file?: string | null;
@@ -266,6 +267,28 @@ function assessYoutubeSongMatch(
   return { songOnRequestedAlbum, exactSong, songOffAlbum: song && !songOnRequestedAlbum };
 }
 
+// Fork: a store result from an edition in another language ("青春養成記 (中文版電影原聲帶)" for
+// Turning Red) is a dub or carries that edition's cover, unless the request itself is in that
+// language. The ISRC still names the recording. Soulseek folders are named by their uploaders,
+// so their language says nothing about the music.
+function isForeignEdition(
+  request: SearchTrackRequest,
+  candidate: NormalizedCandidate,
+  match: AssessedCandidate,
+) {
+  if (candidate.source !== "deemix" && !isYoutubeSong(candidate)) return false;
+  if (match.evidence.includes("isrc") || match.evidence.includes("recording-mbid")) return false;
+  const found = languageOfTitle(candidate.album) ?? languageOfTitle(candidate.title);
+  if (found === null || found === preferredLanguage()) return false;
+  const wanted = [
+    request.albumName,
+    request.trackName,
+    ...(request.albumAliases ?? []),
+    ...(request.titleAliases ?? []),
+  ].map(languageOfTitle);
+  return !wanted.includes(found);
+}
+
 function collectCandidateContradictions(
   match: ReturnType<typeof compareRecording>,
   evidence: ProviderEvidence | null,
@@ -324,7 +347,10 @@ function evaluateCandidateEntry<Raw extends RawSearchResult>(params: {
     candidate,
     evidence,
   );
-  const contradictions = collectCandidateContradictions(match, evidence, siblingConflict);
+  const contradictions = [
+    ...collectCandidateContradictions(match, evidence, siblingConflict),
+    ...(isForeignEdition(request, candidate, match) ? ["language"] : []),
+  ];
   const contradiction = contradictions.length > 0;
   const strongFolder = isStrongFolderMatch(evidence, match.titleSimilarity);
   const { songOnRequestedAlbum, exactSong, songOffAlbum } = assessYoutubeSongMatch(

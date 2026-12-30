@@ -133,3 +133,27 @@ test("a live file name cannot be laundered by plain original tags", async () => 
   });
   assert.equal(result.decision, "CONFLICTED");
 });
+
+test("a store result from an edition in another language is rejected, unless the request is in that language", async () => {
+  const english = "Turning Red (Original Motion Picture Soundtrack)";
+  const chinese = "青春養成記 (中文版電影原聲帶)";
+  const decide = async (albumName: string, album: string) =>
+    (
+      await evaluateTrackCandidates({
+        source: "deemix",
+        request: {
+          trackName: "Nobody Like U",
+          artistName: "4*TOWN",
+          albumName,
+          durationMs: 160000,
+        },
+        candidates: [{ title: "Nobody Like U", artist: "4*TOWN", album, durationMs: 160000 }],
+      })
+    ).evaluations[0];
+
+  const dub = await decide(english, chinese);
+  assert.equal(dub?.decision, "reject");
+  assert.ok(dub?.contradictions.includes("language"));
+  assert.notEqual((await decide(english, english))?.decision, "reject");
+  assert.notEqual((await decide(chinese, chinese))?.decision, "reject");
+});
