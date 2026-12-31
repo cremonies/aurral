@@ -246,3 +246,11 @@ Spotify can name an edition instead of the album, sometimes with the label in fr
 ## Downloads skip editions in another language
 
 A deemix or YouTube Music result from an edition in another language than the server's (`AURRAL_LANGUAGE`), such as the Chinese Turning Red soundtrack, is rejected unless the request itself is in that language, or an ISRC or recording ID proves it is the same recording. Soulseek folders are named by their uploaders, so they are not judged this way. A source's cover from such an edition is not written into the file.
+
+## deemix reads the album's tracklist when its track search misses
+
+Deezer's track search leaves some songs out that its albums still list ("Kiss the Girl" by Samuel E. Wright on The Little Mermaid Special Edition, "One Jump Ahead" by Brad Kane on Aladdin). When the track queries find nothing usable, Aurral searches Deezer for the requested album, reads up to three tracklists (exact names first) and adds the songs with a matching title. The matcher still judges each by title, artist and length.
+
+## A single named after the song gives way to the album it is known from
+
+An ISRC can lead to a short single named after the song (the 3-track "Colors of the Wind") while the source named the album. When the single's name doesn't match the source's album, Aurral looks up the recording's releases on MusicBrainz (an ID lookup) and files the song under the album most of them belong to, if one clearly leads.
