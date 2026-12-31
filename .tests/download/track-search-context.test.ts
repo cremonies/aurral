@@ -14,11 +14,12 @@ import { pickResolvedDurationMs } from "../../backend/services/providers/metadat
 import { VARIOUS_ARTISTS_MBID } from "../../lib/artistCredit.ts";
 import { toNormalizedTrack } from "../../backend/services/providers/metadataMappers.ts";
 
-const [isolatedState, { dbOps }, { resolveTrackSearchContext, pickDeezerTrackLength }] =
+const [isolatedState, { dbOps }, { resolveTrackSearchContext, pickDeezerTrackLength }, { db }] =
   await setupIsolatedBackend(
     "track-search-context",
     () => import("../../backend/db/helpers/index.ts"),
     () => import("../../backend/services/downloadJobs/trackSearchContext.ts"),
+    () => import("../../backend/config/db-sqlite.ts"),
   );
 
 // Metadata's rate limit runs on fake time that moves to each next timer. The
@@ -2105,4 +2106,107 @@ test("a single named after the song gives way to the album most of its releases 
 
   assert.equal(resolved.albumMbid, "pocahontas-soundtrack");
   assert.equal(resolved.trackMbid, "colors");
+});
+
+test("a song joins the Library album that already holds its recording", async (t) => {
+  // The ISRC gave a compilation; the soundtrack the user already has lists the same recording.
+  const kuhn = artistEntry("judy-kuhn-owned", "Judy Kuhn");
+  const artistId = db
+    .prepare(
+      `INSERT INTO library_artists (identity_key, name, created_at, updated_at)
+       VALUES ('owned-va', 'Various Artists', 1, 1)`,
+    )
+    .run().lastInsertRowid;
+  const albumId = db
+    .prepare(
+      `INSERT INTO library_albums (identity_key, artist_id, title, release_group_mbid, created_at, updated_at)
+       VALUES ('owned-soundtrack', ?, 'Pocahontas: An Original Walt Disney Records Soundtrack', 'owned-soundtrack', 1, 1)`,
+    )
+    .run(artistId).lastInsertRowid;
+  const trackId = db
+    .prepare(
+      `INSERT INTO library_tracks (identity_key, title, artist_name, mbid, created_at, updated_at)
+       VALUES ('owned-colors', 'Colors of the Wind', 'Judy Kuhn', 'owned-colors', 1, 1)`,
+    )
+    .run().lastInsertRowid;
+  db.prepare(
+    `INSERT INTO library_album_tracks (album_id, track_id, disc_number, track_number, created_at)
+     VALUES (?, ?, 1, 11, 1)`,
+  ).run(albumId, trackId);
+  t.onTestFinished(() => {
+    db.prepare("DELETE FROM library_album_tracks WHERE album_id = ?").run(albumId);
+    db.prepare("DELETE FROM library_tracks WHERE id = ?").run(trackId);
+    db.prepare("DELETE FROM library_albums WHERE id = ?").run(albumId);
+    db.prepare("DELETE FROM library_artists WHERE id = ?").run(artistId);
+  });
+  const fetched: string[] = [];
+  stubMetadata(t, (path) => {
+    fetched.push(path);
+    if (path === "/v1/album/owned-compilation")
+      return {
+        id: "owned-compilation",
+        title: "Princess Collection",
+        artistId: kuhn.id,
+        artists: [{ id: kuhn.id, name: kuhn.name }],
+        releases: [
+          {
+            id: "princess-us",
+            title: "Princess Collection",
+            status: "Official",
+            tracks: [
+              {
+                title: "Colors of the Wind",
+                trackPosition: 1,
+                mediumNumber: 1,
+                durationMs: 214533,
+                recordingId: "owned-colors",
+                artistId: kuhn.id,
+              },
+            ],
+          },
+        ],
+      };
+    if (path === "/v1/album/owned-soundtrack")
+      return {
+        id: "owned-soundtrack",
+        title: "Pocahontas: An Original Walt Disney Records Soundtrack",
+        artistId: VARIOUS_ARTISTS_MBID,
+        artists: [{ id: VARIOUS_ARTISTS_MBID, name: "Various Artists" }],
+        releases: [
+          {
+            id: "owned-soundtrack-us",
+            title: "Pocahontas: An Original Walt Disney Records Soundtrack",
+            status: "Official",
+            tracks: [
+              {
+                title: "Colors of the Wind",
+                trackPosition: 11,
+                mediumNumber: 1,
+                durationMs: 214533,
+                recordingId: "owned-colors",
+                artistId: kuhn.id,
+              },
+            ],
+          },
+        ],
+      };
+    return null;
+  });
+
+  const resolved = await resolveTrackSearchContext({
+    artistName: "Judy Kuhn",
+    artistMbid: kuhn.id,
+    trackName: "Colors of the Wind",
+    albumName: "Walt Disney Records The Legacy Collection: Pocahontas",
+    albumMbid: "owned-compilation",
+    trackMbid: "owned-colors",
+    durationMs: 214533,
+  });
+
+  assert.equal(resolved.albumMbid, "owned-soundtrack");
+  assert.equal(resolved.trackMbid, "owned-colors");
+  assert.ok(
+    !fetched.some((path) => path.startsWith("/ws/2/")),
+    "the Library answered, not MusicBrainz",
+  );
 });

@@ -1,4 +1,5 @@
 import { guessArtistMbid } from "../artistMatch.ts";
+import { libraryAlbumsHoldingRecording } from "../libraryStore/entities.ts";
 import { findTrackReleaseGroup } from "../apiClients/crossProvider.ts";
 import { searchDeezerTracks } from "../apiClients/deezer.ts";
 import { normalizeMatchText, titleSimilarity } from "../trackMatching/nativeMatcher.ts";
@@ -673,9 +674,11 @@ async function verifyExistingAlbumMbid(base: ResolvedTrack) {
   }
   const { renamed, credited, givesWay, recording } = compareAlbum(base, release);
   if (givesWay || !credited || !(await holdsTrack(base.albumMbid, base))) {
+    const dropped = base.albumMbid;
     clearAlbumIdentity(base);
     base.trackMbid = recording;
-    return { ...none, recording };
+    const owned = recording ? await joinOwnedAlbum(base, recording, dropped) : null;
+    return owned ? { ...none, releaseContext: owned, recording } : { ...none, recording };
   }
   const home = renamed ? await moveToHomeAlbum(base, release, recording) : null;
   if (home) return { ...none, releaseContext: home };
@@ -705,8 +708,10 @@ async function moveToHomeAlbum(
   recording: string | null,
 ) {
   const song = recording ?? base.trackMbid;
-  if (!song || !isSongSingle(release, base)) return null;
-  const home = await homeAlbumOf(song, base.albumMbid);
+  if (!song) return null;
+  const home =
+    ownedAlbumOf(song, base.albumMbid) ??
+    (isSongSingle(release, base) ? await homeAlbumOf(song, base.albumMbid) : null);
   const homeRelease = home ? await fetchReleaseContext(home) : null;
   if (!home || !homeRelease || homeRelease === UNKNOWN_ALBUM) return null;
   base.albumMbid = home;
@@ -714,6 +719,25 @@ async function moveToHomeAlbum(
   base.albumName = homeRelease.albumName;
   base.releaseYear = homeRelease.releaseYear;
   return homeRelease;
+}
+
+// Fork: when the source named another album than the ID gives, an album the Library already
+// has that lists the same recording comes first. Only one such album counts.
+function ownedAlbumOf(recording: string, current: string | null) {
+  const owned = libraryAlbumsHoldingRecording(recording).filter(
+    (group) => idOf(group) !== idOf(current),
+  );
+  return owned.length === 1 ? (owned[0] ?? null) : null;
+}
+
+async function joinOwnedAlbum(base: ResolvedTrack, recording: string, dropped: string | null) {
+  const owned = ownedAlbumOf(recording, dropped);
+  const release = owned ? await fetchReleaseContext(owned) : null;
+  if (!owned || !release || release === UNKNOWN_ALBUM) return null;
+  base.albumMbid = owned;
+  base.albumName = release.albumName;
+  base.releaseYear = release.releaseYear;
+  return release;
 }
 
 async function homeAlbumOf(recording: string, singleMbid: string | null) {
