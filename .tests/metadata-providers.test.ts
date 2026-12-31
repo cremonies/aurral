@@ -716,6 +716,51 @@ test("an album search AurralBrainz answers empty asks MusicBrainz once, unless M
   );
 });
 
+test("an album search by a singer also finds soundtracks credited to Various Artists", async () => {
+  const providerGet = http.get.bind(http);
+  const queries: string[] = [];
+  vi.spyOn(http, "get").mockImplementation(async (url, options) => {
+    if (!url.startsWith("https://musicbrainz.org/")) return providerGet(url, options);
+    const sent = (options as { query?: Record<string, unknown> } | undefined)?.query;
+    queries.push(String(sent?.query ?? ""));
+    return {
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      data: {
+        "release-groups": [
+          {
+            id: "frozen-2",
+            title: "Frozen 2 (Original Motion Picture Soundtrack)",
+            "artist-credit": [
+              { name: "Various Artists", artist: { id: "va", name: "Various Artists" } },
+            ],
+          },
+        ],
+      },
+    };
+  });
+  await withMetadataServer(
+    (_request, response) => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ albums: [] }));
+    },
+    async () => {
+      const result = await runInRequestContext(() =>
+        searchAlbums("Frozen 2 (Original Motion Picture Soundtrack)", {
+          artistName: "Idina Menzel",
+        }),
+      );
+      assert.deepEqual(
+        result.items.map((item) => item.id),
+        ["frozen-2"],
+      );
+      assert.equal(queries.length, 1, "one request");
+      assert.match(queries[0] ?? "", /artist:"Idina Menzel" OR artist:"Various Artists"/);
+    },
+  );
+});
+
 test("an ID lookup asks for 100 keys at a time, and a Deezer album resolves by its ID alone", async () => {
   const linked = { recordingId: null, albumId: "linked-album", artistId: "linked-artist" };
   const asked: string[][] = [];
