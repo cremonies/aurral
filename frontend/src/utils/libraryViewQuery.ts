@@ -101,6 +101,7 @@ export const libraryViewMode = (searchParams: URLSearchParams, rememberedView: s
 
 export function libraryStatusLabel(section: LibraryViewId, status: LibraryStatus) {
   if (status === "missing") return "Missing tracks";
+  if (status === "unidentified") return "Not identified";
   if (section === "artists") return status === "monitored" ? "Following" : "Not following";
   return status === "monitored" ? "Watching" : "Not watching";
 }

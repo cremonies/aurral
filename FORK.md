@@ -262,3 +262,7 @@ When a song's recording ID is known and the album its ID gives isn't the one the
 ## Listeners keep albums and songs when they are matched again
 
 Matching an album, or a scan identifying it or a song, gives it a new key. Each listener's own Library now moves with it, the same way favorites and ratings do, so the album or song stays in their Library.
+
+## "Not identified" status filter
+
+The Library's status filter has a **Not identified** option on Tracks, Albums and Artists. It lists songs without a MusicBrainz recording ID, albums without a release group and artists without an artist ID.

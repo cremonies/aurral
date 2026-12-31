@@ -412,6 +412,7 @@ const trackStatusPredicate = (
   albumScoped: boolean,
 ): PageSql => {
   if (status === "missing") return missingTracksAlbum("album", sourceFilter);
+  if (status === "unidentified") return { sql: "track.mbid IS NULL", parameters: [] };
   const monitored = albumScoped
     ? monitoredTrackCondition("album_track")
     : monitoredTrackAnywhereCondition("track");
@@ -453,6 +454,9 @@ export const statusPredicate = (
 ): PageSql | null => {
   if (kind === "albums") {
     if (status === "missing") return missingTracksAlbum("album", sourceFilter);
+    if (status === "unidentified") {
+      return { sql: "album.release_group_mbid IS NULL", parameters: [] };
+    }
     const monitored = albumIsMonitored("album");
     return { sql: status === "monitored" ? monitored : `NOT ${monitored}`, parameters: [] };
   }
@@ -460,6 +464,7 @@ export const statusPredicate = (
   if (kind !== "artists") return null;
   if (status === "monitored") return { sql: AURRAL_MONITORED_ARTIST, parameters: [] };
   if (status === "unmonitored") return { sql: `NOT ${AURRAL_MONITORED_ARTIST}`, parameters: [] };
+  if (status === "unidentified") return { sql: "artist.mbid IS NULL", parameters: [] };
   return artistMissingPredicate(sourceFilter, availableOnly);
 };
 
