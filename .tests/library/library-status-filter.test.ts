@@ -277,3 +277,46 @@ test("track status filters check track monitoring instead of album monitoring", 
     ["Missing On Unwatched", "Shared Watched", "Unwatched On Unwatched"],
   );
 });
+
+test("the not-identified filter lists music without MusicBrainz IDs", () => {
+  resetDatabase(db);
+  const known = store.upsertLibraryArtist({
+    identityKey: "status:known",
+    name: "Known",
+    mbid: "known-artist",
+  });
+  const unknown = store.upsertLibraryArtist({ identityKey: "status:unknown", name: "Unknown" });
+  const matched = store.upsertLibraryAlbum({
+    identityKey: "status:matched",
+    artistId: known.id,
+    title: "Matched",
+    releaseGroupMbid: "matched-group",
+  });
+  const loose = store.upsertLibraryAlbum({
+    identityKey: "status:loose-album",
+    artistId: unknown.id,
+    title: "Loose",
+  });
+  for (const [album, title, mbid] of [
+    [matched, "Identified", "identified-recording"],
+    [matched, "Mystery", null],
+    [loose, "Stray", null],
+  ] as const) {
+    const track = store.upsertLibraryTrack({ identityKey: `status:${title}`, title, mbid });
+    store.linkLibraryAlbumTrack({ albumId: album.id, trackId: track.id });
+    store.upsertLibraryMediaFile({
+      trackId: track.id,
+      albumId: album.id,
+      source: "aurral",
+      path: `/status/${title}.flac`,
+    });
+  }
+  const page = (kind: "albums" | "artists" | "tracks") =>
+    getLibraryPage({ kind, availableOnly: LIBRARY_VIEW, pageSize: 100, status: "unidentified" })
+      .items.map((item) => ("title" in item ? item.title : item.name))
+      .sort();
+
+  assert.deepEqual(page("tracks"), ["Mystery", "Stray"]);
+  assert.deepEqual(page("albums"), ["Loose"]);
+  assert.deepEqual(page("artists"), ["Unknown"]);
+});
