@@ -4,7 +4,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { AlertCircle, DownloadCloud, EyeOff, Fingerprint, Share } from "../../components/icons";
+import { AlertCircle, DownloadCloud, EyeOff, Share } from "../../components/icons";
+import { isUnidentifiedAlbum, UnidentifiedBadge } from "../../components/UnidentifiedBadge";
 import { DotLoader } from "../../components/DotLoader";
 import { FriendDot } from "../../components/FriendSourceDot";
 import TooltipButton from "../../components/TooltipButton";
@@ -1353,26 +1354,6 @@ function AlbumUnmonitoredIcon() {
   );
 }
 
-// Fork: an album Aurral couldn't match to MusicBrainz lists only its own files; Match album
-// fixes it.
-const isUnidentifiedAlbum = (album: { releaseGroupMbid?: string | null } | null | undefined) =>
-  Boolean(album && !album.releaseGroupMbid);
-
-function AlbumUnidentifiedIcon() {
-  return (
-    <Tooltip content="Not identified. Use Match album to find it on MusicBrainz.">
-      <span
-        className="album-header-cover__badge"
-        data-unidentified
-        role="img"
-        aria-label="Not identified"
-      >
-        <Fingerprint aria-hidden="true" />
-      </span>
-    </Tooltip>
-  );
-}
-
 function AlbumHeaderCover({
   artwork,
   headerPending,
@@ -1406,7 +1387,7 @@ function AlbumHeaderCover({
   return (
     <div className="album-header-cover">
       {cover}
-      <AlbumUnidentifiedIcon />
+      <UnidentifiedBadge />
     </div>
   );
 }
