@@ -5,6 +5,7 @@ import { Info, SlidersHorizontal, Trash2, User } from "../../components/icons";
 import { groupMenuItems, type LibraryMenuItem } from "../../components/LibraryItemMenu";
 import { MusicCard } from "../../components/MusicCard";
 import { ReleaseCoverImage } from "../../components/ReleaseCoverImage";
+import { isUnidentifiedAlbum, UnidentifiedBadge } from "../../components/UnidentifiedBadge";
 import type { CatalogPlayback } from "../../hooks/useCatalogPlayback";
 import type { LibraryAlbum, LibraryArtist } from "../../utils/libraryPageData";
 import type { LibraryActions } from "./useLibraryActions";
@@ -183,7 +184,16 @@ export function LibraryAlbumCard({
       row={row}
       name={name}
       link={{ to: actions.libraryAlbumPath(album), state }}
-      artwork={<ReleaseCoverImage src={album.coverUrl} alt="" loading="lazy" />}
+      artwork={
+        isUnidentifiedAlbum(album) ? (
+          <div className="album-header-cover">
+            <ReleaseCoverImage src={album.coverUrl} alt="" loading="lazy" />
+            <UnidentifiedBadge size="small" />
+          </div>
+        ) : (
+          <ReleaseCoverImage src={album.coverUrl} alt="" loading="lazy" />
+        )
+      }
       detail={detail}
       favorite={actions.favoriteFor("album", album)}
       playback={

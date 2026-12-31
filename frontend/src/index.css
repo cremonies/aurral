@@ -7774,6 +7774,18 @@ button.native-library-genre-row:focus-visible {
   height: 17px;
 }
 
+.album-header-cover__badge--small {
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+}
+
+.album-header-cover__badge--small svg {
+  width: 14px;
+  height: 14px;
+}
+
 .native-library-detail__artist {
   display: block;
   max-width: 100%;
