@@ -258,3 +258,7 @@ An ISRC can lead to a short single named after the song (the 3-track "Colors of 
 ## Downloads join an album the Library already has
 
 When a song's recording ID is known and the album its ID gives isn't the one the source named (or is dropped), Aurral first checks the Library: if exactly one album there already lists that recording, the song is filed under it. No metadata request is needed. Albums chosen by clicking in Aurral are kept as chosen.
+
+## Listeners keep albums and songs when they are matched again
+
+Matching an album, or a scan identifying it or a song, gives it a new key. Each listener's own Library now moves with it, the same way favorites and ratings do, so the album or song stays in their Library.
