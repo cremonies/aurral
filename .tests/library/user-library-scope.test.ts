@@ -434,3 +434,26 @@ test("a missing or empty Library folder pauses missing-song searches", async () 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("a listener keeps an album and its songs when the album is matched again", () => {
+  const matched = addAlbum("Matched Album", ["Five", "Six"]);
+  const keeper = createUser("album-keeper");
+  const songKeeper = createUser("song-keeper");
+  userLibrary.addToUserLibrary(keeper, "album", matched.album.identity_key, "added");
+  userLibrary.addToUserLibrary(songKeeper, "track", matched.tracks[1]!.identity_key, "added");
+
+  // Match album gives it a release group, which changes the album's key.
+  const result = libraryStore.setLibraryAlbumReleaseGroup(matched.album.id, "matched-group", {
+    allowTagged: true,
+  });
+  assert.ok(result.album);
+  assert.notEqual(result.album.identity_key, matched.album.identity_key);
+  // Identifying a song changes its key the same way.
+  libraryStore.rekeyLibraryTrack(matched.tracks[1]!.id, "recording:matched-six");
+
+  assert.deepEqual(albumNames(keeper), ["Matched Album"]);
+  assert.deepEqual(albumNames(songKeeper), ["Matched Album"]);
+  assert.deepEqual(userLibrary.getAlbumMembership(songKeeper, result.album.id).trackIds, [
+    matched.tracks[1]!.id,
+  ]);
+});

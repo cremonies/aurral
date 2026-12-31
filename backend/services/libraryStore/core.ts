@@ -382,8 +382,35 @@ export const copyLibraryMarks = (entityKind: string, fromKey: string, toKey: str
        WHERE entity_kind = ? AND entity_key = ?`,
     )
     .run(toKey, entityKind, fromKey).changes;
-  return stars + ratings > 0;
+  return stars + ratings + copyUserLibraryItems(entityKind, fromKey, toKey) > 0;
 };
+
+// Fork: a listener's own Library names albums and songs by key, so it moves with them when a
+// match or a scan gives them a new key.
+const USER_LIBRARY_KINDS: Record<string, string> = { album: "album", song: "track" };
+
+function copyUserLibraryItems(entityKind: string, fromKey: string, toKey: string | null) {
+  const kind = USER_LIBRARY_KINDS[entityKind];
+  if (!kind || !toKey) return 0;
+  return db
+    .prepare<[string, string, string]>(
+      `INSERT OR IGNORE INTO user_library_items (user_id, entity_kind, entity_key, origin, created_at)
+       SELECT user_id, entity_kind, ?, origin, created_at
+       FROM user_library_items
+       WHERE entity_kind = ? AND entity_key = ?`,
+    )
+    .run(toKey, kind, fromKey).changes;
+}
+
+function deleteUserLibraryItems(entityKind: string, key: string) {
+  const kind = USER_LIBRARY_KINDS[entityKind];
+  if (!kind) return 0;
+  return db
+    .prepare<[string, string]>(
+      "DELETE FROM user_library_items WHERE entity_kind = ? AND entity_key = ?",
+    )
+    .run(kind, key).changes;
+}
 
 export const deleteLibraryMarks = (entityKind: string, key: string) => {
   const stars = db
@@ -396,7 +423,7 @@ export const deleteLibraryMarks = (entityKind: string, key: string) => {
       "DELETE FROM subsonic_ratings WHERE entity_kind = ? AND entity_key = ?",
     )
     .run(entityKind, key).changes;
-  return stars + ratings > 0;
+  return stars + ratings + deleteUserLibraryItems(entityKind, key) > 0;
 };
 
 export function moveLibraryMarks(entityKind: string, fromKey: string, toKey: string | null) {
