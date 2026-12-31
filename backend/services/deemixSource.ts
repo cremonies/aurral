@@ -133,6 +133,7 @@ async function searchTracks(track: ResolvedTrack, denied: ReadonlySet<string>) {
   return readable().map(toResult);
 }
 
+const TRACKLIST_ALBUMS = 5;
 const coreKey = (title: string | null | undefined) => titleMatchText(coreAlbumTitle(title));
 
 // Fork: Deezer's track search leaves some songs out ("Kiss the Girl" by Samuel E. Wright, "One
@@ -161,7 +162,8 @@ async function searchAlbumTracklists(
         Number(coreKey(right.title) === wanted) - Number(coreKey(left.title) === wanted),
     );
   const listed: DeemixTrack[] = [];
-  for (const album of named.slice(0, MAX_ALBUMS)) {
+  const read = named.slice(0, TRACKLIST_ALBUMS);
+  for (const album of read) {
     const tracks = await deezerAlbum(album.id).then(
       (found) => found.tracks,
       () => [],
@@ -172,6 +174,12 @@ async function searchAlbumTracklists(
       listed.push({ ...entry, album: entry.album || album.title, albumId: album.id });
     }
   }
+  logger.info("deemix", "Searched album tracklists for a song the track search missed", {
+    track: track.trackName,
+    album: albumName,
+    read: read.map((album) => album.title),
+    found: listed.length,
+  });
   return listed;
 }
 

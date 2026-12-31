@@ -494,7 +494,9 @@ test("a song Deezer's track search leaves out is found in its album's tracklist"
   const client = getDownloadClient("deemix");
   vi.spyOn(client, "search").mockImplementation(async () => [
     {
-      ...albumTrack("Kiss the Girl (Album Version)", 9, { artist: "Samuel E. Wright" }),
+      // Same title and artist, but 13 seconds too long: it passes the quick title check, yet
+      // the matcher rejects it, so the tracklists must still be read.
+      ...albumTrack("Kiss the Girl", 9, { artist: "Samuel E. Wright" }),
       id: "dance-mix",
       album: "Mouse House Dance Mixes",
       durationSec: 174,
