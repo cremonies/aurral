@@ -1975,3 +1975,134 @@ test("a remake's soundtrack of the same name never stands in for the recording's
   assert.notEqual(resolved.albumMbid, "aladdin-2019");
   assert.equal(resolved.trackMbid, "aladdin-1992-2");
 });
+
+test("a single named after the song gives way to the album most of its releases come from", async (t) => {
+  // The catalogue named the 3-track "Colors of the Wind" single for the ISRC; the same recording
+  // is track 11 of the Pocahontas soundtrack, which Spotify named by its Legacy Collection title.
+  const kuhn = artistEntry("judy-kuhn", "Judy Kuhn");
+  const releaseOf = (
+    id: string,
+    title: string,
+    group: string,
+    groupTitle: string,
+    position: number,
+  ) => ({
+    id,
+    title,
+    status: "Official",
+    date: "1995",
+    "release-group": { id: group, title: groupTitle, "first-release-date": "1995" },
+    media: [{ position: 1, tracks: [{ id: `${id}-t`, position, recording: { id: "colors" } }] }],
+  });
+  stubMetadata(t, (path) => {
+    if (path === "/v1/album/colors-single")
+      return {
+        id: "colors-single",
+        title: "Colors of the Wind",
+        artistId: kuhn.id,
+        artists: [{ id: kuhn.id, name: kuhn.name }],
+        releaseDate: "1995",
+        releases: [
+          {
+            id: "single-de",
+            title: "Colors of the Wind",
+            status: "Official",
+            tracks: [
+              {
+                title: "Colors of the Wind (Vanessa Williams)",
+                trackPosition: 1,
+                mediumNumber: 1,
+                durationMs: 240000,
+                recordingId: "vw",
+                artistId: "vanessa",
+              },
+              {
+                title: "Colors of the Wind (instrumental)",
+                trackPosition: 2,
+                mediumNumber: 1,
+                durationMs: 214000,
+                recordingId: "inst",
+                artistId: kuhn.id,
+              },
+              {
+                title: "Colors of the Wind",
+                trackPosition: 3,
+                mediumNumber: 1,
+                durationMs: 214533,
+                recordingId: "colors",
+                artistId: kuhn.id,
+              },
+            ],
+          },
+        ],
+      };
+    if (path === "/v1/album/pocahontas-soundtrack")
+      return {
+        id: "pocahontas-soundtrack",
+        title: "Pocahontas: An Original Walt Disney Records Soundtrack",
+        artistId: VARIOUS_ARTISTS_MBID,
+        artists: [{ id: VARIOUS_ARTISTS_MBID, name: "Various Artists" }],
+        releaseDate: "1995-05-30",
+        releases: [
+          {
+            id: "soundtrack-us",
+            title: "Pocahontas: An Original Walt Disney Records Soundtrack",
+            status: "Official",
+            tracks: [
+              {
+                title: "Colors of the Wind",
+                trackPosition: 11,
+                mediumNumber: 1,
+                durationMs: 214533,
+                recordingId: "colors",
+                artistId: kuhn.id,
+              },
+            ],
+          },
+        ],
+      };
+    if (path === "/ws/2/release")
+      return {
+        "release-count": 5,
+        releases: [
+          releaseOf(
+            "soundtrack-us",
+            "Pocahontas: An Original Walt Disney Records Soundtrack",
+            "pocahontas-soundtrack",
+            "Pocahontas: An Original Walt Disney Records Soundtrack",
+            11,
+          ),
+          releaseOf(
+            "soundtrack-de",
+            "Pocahontas (An Original Walt Disney Records Soundtrack)",
+            "pocahontas-soundtrack",
+            "Pocahontas: An Original Walt Disney Records Soundtrack",
+            11,
+          ),
+          releaseOf(
+            "soundtrack-gb",
+            "Pocahontas: An Original Walt Disney Pictures Soundtrack",
+            "pocahontas-soundtrack",
+            "Pocahontas: An Original Walt Disney Records Soundtrack",
+            11,
+          ),
+          releaseOf("single-de", "Colors of the Wind", "colors-single", "Colors of the Wind", 3),
+          releaseOf("princess", "Princess Collection", "princess", "Princess Collection", 1),
+        ],
+      };
+    return null;
+  });
+
+  const resolved = await resolveTrackSearchContext({
+    artistName: "Judy Kuhn",
+    artistMbid: kuhn.id,
+    trackName: "Colors of the Wind",
+    albumName: "Walt Disney Records The Legacy Collection: Pocahontas",
+    albumMbid: "colors-single",
+    trackMbid: "colors",
+    durationMs: 214533,
+  });
+
+  assert.equal(resolved.albumMbid, "pocahontas-soundtrack");
+  assert.equal(resolved.trackMbid, "colors");
+});

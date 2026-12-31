@@ -6,6 +6,7 @@ import { withoutFeaturedArtists, withoutRemasterLabel } from "../trackMatching/t
 import {
   getAlbumByMbid,
   getArtistByMbid,
+  getRecordingReleases,
   isCreditedArtist,
   isMetadataNotFoundError,
   listArtistAlbums,
@@ -676,6 +677,8 @@ async function verifyExistingAlbumMbid(base: ResolvedTrack) {
     base.trackMbid = recording;
     return { ...none, recording };
   }
+  const home = renamed ? await moveToHomeAlbum(base, release, recording) : null;
+  if (home) return { ...none, releaseContext: home };
   if (renamed) {
     // Searches, folders, and tags follow the album name, so it is the
     // name of the album the IDs give.
@@ -683,6 +686,50 @@ async function verifyExistingAlbumMbid(base: ResolvedTrack) {
     base.releaseYear = release.releaseYear;
   }
   return { ...none, releaseContext: release };
+}
+
+// Fork: an ISRC can lead to a single named after the song ("Colors of the Wind") while the
+// source named the album the song is known from. When the recording is also on other albums,
+// the one most of its releases belong to is that album (the Pocahontas soundtrack, out in many
+// countries, against one single and a few compilations).
+const SINGLE_TRACK_LIMIT = 4;
+
+function isSongSingle(release: NonNullable<ReleaseContext>, base: ResolvedTrack) {
+  if ((release.albumTrackCount ?? Infinity) > SINGLE_TRACK_LIMIT) return false;
+  return titleSimilarity(release.albumName ?? "", base.trackName) >= 0.9;
+}
+
+async function moveToHomeAlbum(
+  base: ResolvedTrack,
+  release: NonNullable<ReleaseContext>,
+  recording: string | null,
+) {
+  const song = recording ?? base.trackMbid;
+  if (!song || !isSongSingle(release, base)) return null;
+  const home = await homeAlbumOf(song, base.albumMbid);
+  const homeRelease = home ? await fetchReleaseContext(home) : null;
+  if (!home || !homeRelease || homeRelease === UNKNOWN_ALBUM) return null;
+  base.albumMbid = home;
+  base.releaseMbid = null;
+  base.albumName = homeRelease.albumName;
+  base.releaseYear = homeRelease.releaseYear;
+  return homeRelease;
+}
+
+async function homeAlbumOf(recording: string, singleMbid: string | null) {
+  const lookup = await getRecordingReleases(recording).catch(() => null);
+  const counts = new Map<string, number>();
+  for (const placement of lookup?.placements ?? []) {
+    counts.set(placement.releaseGroupMbid, (counts.get(placement.releaseGroupMbid) ?? 0) + 1);
+  }
+  const single = idOf(singleMbid);
+  const [best, runnerUp] = [...counts.entries()]
+    .filter(([group]) => idOf(group) !== single)
+    .toSorted((left, right) => right[1] - left[1]);
+  if (!best) return null;
+  // Only a clear favourite; a tie between compilations says nothing.
+  if (best[1] < 2 || (runnerUp && runnerUp[1] >= best[1])) return null;
+  return best[0];
 }
 
 function clearAlbumIdentity(base: ResolvedTrack) {
