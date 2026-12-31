@@ -1550,3 +1550,22 @@ export function removeEmptyLibraryAlbum(album: LibraryAlbumsRow, tracks: Library
   for (const track of tracks) unlinkFilelessAlbumTrack(album.id, track.id);
   deleteLibraryAlbumRow(album.id, album.artist_id);
 }
+
+const albumsHoldingRecordingStmt = db.prepare<
+  [string],
+  Pick<LibraryAlbumsRow, "release_group_mbid">
+>(
+  `SELECT DISTINCT album.release_group_mbid
+   FROM library_tracks AS track
+   JOIN library_album_tracks AS link ON link.track_id = track.id
+   JOIN library_albums AS album ON album.id = link.album_id
+   WHERE track.mbid = ? COLLATE NOCASE AND album.release_group_mbid IS NOT NULL`,
+);
+
+// Fork: the albums already in the Library that list a recording, so a download of it can join
+// one of them instead of starting another album for the same song.
+export function libraryAlbumsHoldingRecording(recordingMbid: string) {
+  return albumsHoldingRecordingStmt
+    .all(recordingMbid)
+    .flatMap((row) => (row.release_group_mbid ? [row.release_group_mbid] : []));
+}

@@ -254,3 +254,7 @@ Deezer's track search leaves some songs out that its albums still list ("Kiss th
 ## A single named after the song gives way to the album it is known from
 
 An ISRC can lead to a short single named after the song (the 3-track "Colors of the Wind") while the source named the album. When the single's name doesn't match the source's album, Aurral looks up the recording's releases on MusicBrainz (an ID lookup) and files the song under the album most of them belong to, if one clearly leads.
+
+## Downloads join an album the Library already has
+
+When a song's recording ID is known and the album its ID gives isn't the one the source named (or is dropped), Aurral first checks the Library: if exactly one album there already lists that recording, the song is filed under it. No metadata request is needed. Albums chosen by clicking in Aurral are kept as chosen.
