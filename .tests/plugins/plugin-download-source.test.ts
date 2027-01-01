@@ -632,6 +632,42 @@ test("a track a plugin took from another album keeps the tags of the album it ca
   }
 });
 
+// Fork: with no album ID, Aurral knows the album only by name and would credit it to the
+// song's own singer, splitting a soundtrack into one album per singer.
+test("a plugin track whose album Aurral never identified keeps the album tags it arrived with", async () => {
+  const fixture = await writeFlacFixture(
+    path.join(fixtureDir, "unread.flac"),
+    { title: "Night Drive", artist: "Glass Coast", album: "Road Songs" },
+    { seconds: 1 },
+  );
+  await updateFile(fixture, { albumArtist: "Various Artists", compilation: true });
+  await installSource({ fixture, otherAlbum: "Road Songs" });
+  const jobId = createTrackedJob(
+    downloadTracker,
+    {
+      artistName: "Glass Coast",
+      trackName: "Night Drive",
+      albumName: "Road Songs",
+      durationMs: 1000,
+    },
+    "plugin-unread-album",
+  );
+  let next: Parameters<typeof processPipelinePayload>[0] | null = {
+    jobId,
+    phase: "search",
+    source: "plugin:tapes",
+  };
+  while (next) next = await processPipelinePayload(next);
+  const job = trackedJob(downloadTracker, jobId);
+  assert.equal(job.status, "done", String(job.error));
+  const parsed = await parseFile(job.finalPath);
+  assert.partialDeepStrictEqual(parsed.common, {
+    album: "Road Songs",
+    albumArtist: "Various Artists",
+  });
+  downloadTracker.removeJob(jobId);
+});
+
 test("a plugin source is told to discard a pending download that failed or was cancelled", async () => {
   const fixture = await writeFlacFixture(path.join(fixtureDir, "source.flac"), {}, { seconds: 1 });
   await installSource({ fixture, pending: true, lost: true });
