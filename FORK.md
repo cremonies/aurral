@@ -137,14 +137,6 @@ recording verified, the fork only accepts a searched album that lists that recor
 back to the recording's own album when the one it found doesn't. Code: `holdsRecording` and
 `keepRecordingAlbum` in `backend/services/downloadJobs/trackSearchContext.ts`.
 
-## Downloaded playlist songs are watched
-
-Filing an album lists its other songs, unwatched, before their files arrive. A playlist song
-downloaded after that landed on its listed row and kept the row's flag, so every playlist song
-after the first on an album showed as "Not watching". A file Aurral downloads now watches its
-song when it is first indexed; rescans leave songs the listener unwatched alone. Code:
-`watchDownloadedSong` in `backend/services/libraryFileScanner.ts`.
-
 ## Albums Aurral could not read keep deemix's album artist
 
 When MusicBrainz is unavailable, a track knows its album only by name. Aurral then wrote the
@@ -162,13 +154,6 @@ the two 32-track worldwide ones, and Turning Red was filed as 私ときどきレ
 chooses among releases titled like the album when there are any. Code: `mainEditionReleases`
 in `lib/metadataRanking.ts`.
 
-## Album artist IDs follow the album artist
-
-A file whose album artist tag names someone other than the song's singer (deemix writes
-"Disney" for Zootopia 2) no longer gets the singer's ID as its album artist's. That gave an
-artist named Disney Shakira's photo, and two "Disney" artists. Code: `namesAnotherArtist` in
-`backend/services/libraryFileScanner.ts`.
-
 ## Song artists open their catalogue page
 
 The Library lists album artists, so a song's other singers have no Library page and the
@@ -178,9 +163,7 @@ fall back to the catalogue page. Code: `catalogArtist` in
 
 ## MusicBrainz sees the fork's own name
 
-MusicBrainz answered every request named `Aurral/…` with 503 for days, while a request with
-another name got 200 from the same NAS at the same moment. Its rules ask for an app name and a
-way to reach the maintainer, so the fork sends `cremonies-music/<version> ( https://github.com/cremonies )`.
+MusicBrainz's rules ask for an app name and a way to reach the maintainer, so the fork sends `cremonies-music/<version> ( https://github.com/cremonies )`.
 Set `AURRAL_MUSICBRAINZ_USER_AGENT` to use your own, e.g.
 `my-music/1.0 ( you@example.com )`. Code: `resolveMusicbrainzUserAgent` in
 `backend/services/apiClients/musicbrainzHttp.ts`.
@@ -239,21 +222,18 @@ Radio plays songs from the Library itself, and Discover recommends artists, so n
 
 Album editions in the standard release's own language are kept even when it isn't the server language, so a Japanese album still offers its Japanese editions.
 
-## An album named by one of its editions keeps its IDs
-
-Spotify can name an edition instead of the album, sometimes with the label in front ("Walt Disney Records The Legacy Collection: Pocahontas" for the Legacy Collection edition of the Pocahontas soundtrack). The album the catalogue gives for the song's ISRC now stays when the source's name matches one of its editions, so no album search is needed.
-
 ## Downloads skip editions in another language
 
 A deemix or YouTube Music result from an edition in another language than the server's (`AURRAL_LANGUAGE`), such as the Chinese Turning Red soundtrack, is rejected unless the request itself is in that language, or an ISRC or recording ID proves it is the same recording. Soulseek folders are named by their uploaders, so they are not judged this way. A source's cover from such an edition is not written into the file.
 
 ## deemix reads the album's tracklist when its track search misses
 
-Deezer's track search leaves some songs out that its albums still list ("Kiss the Girl" by Samuel E. Wright on The Little Mermaid Special Edition, "One Jump Ahead" by Brad Kane on Aladdin). When the track queries find nothing usable, Aurral searches Deezer for the requested album, reads up to three tracklists (exact names first) and adds the songs with a matching title. The matcher still judges each by title, artist and length.
+Deezer's track search leaves some songs out that its albums still list ("Kiss the Girl" by Samuel E. Wright on The Little Mermaid Special Edition, "One Jump Ahead" by Brad Kane on Aladdin). When the track queries find nothing usable, Aurral searches Deezer for the requested album, reads up to five tracklists (exact names first) and adds the songs with a matching title. The matcher still judges each by title, artist and length.
 
 ## A single named after the song gives way to the album it is known from
 
-An ISRC can lead to a short single named after the song (the 3-track "Colors of the Wind") while the source named the album. When the single's name doesn't match the source's album, Aurral looks up the recording's releases on MusicBrainz (an ID lookup) and files the song under the album most of them belong to, if one clearly leads.
+Upstream #3438 moves a playlist song onto an album the Library already has. The fork also
+covers songs whose album isn't in the Library yet: an ISRC can lead to a short single named after the song (the 3-track "Colors of the Wind") while the source named the album. When the single's name doesn't match the source's album, Aurral looks up the recording's releases on MusicBrainz (an ID lookup) and files the song under the album most of them belong to, if one clearly leads.
 
 ## Downloads join an album the Library already has
 
@@ -266,3 +246,16 @@ Matching an album, or a scan identifying it or a song, gives it a new key. Each 
 ## "Not identified" status filter
 
 The Library's status filter has a **Not identified** option on Tracks, Albums and Artists. It lists songs without a MusicBrainz recording ID, albums without a release group and artists without an artist ID.
+
+## Match album retags files with no place on the release
+
+Upstream #3450 retags a file without a recording ID when it sits at the song's track number.
+A file with no track number, or one numbered for another edition, is also retagged when only
+one song on the release has its title. Code: `releaseTrack` in
+`backend/services/libraryFiles/editionRetag.ts`.
+
+## Fixed upstream, dropped from the fork
+
+Album named by an edition (#3434), watched playlist songs (#3437), album artist IDs (#3436),
+the MusicBrainz search pause (#3451, a smaller take on the fork's) and the first retag after
+Match album (#3450).
