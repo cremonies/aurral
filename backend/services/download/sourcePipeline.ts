@@ -1138,11 +1138,16 @@ async function holdFile(step: Step, filePath: string, reason: string | null) {
 // A plugin like deemix can fill a track request from another album when its
 // service doesn't have the requested release. That file belongs to the album it
 // came from, so keep the tags it was delivered with instead of the requested album's.
+// Fork: so does a track whose album Aurral never read (MusicBrainz was down): Aurral
+// knows only its name, and would credit the album to the song's own singer, splitting a
+// soundtrack into one album per singer. The plugin has the album's real artist.
 function keepsDeliveredAlbum({ source, candidate, job }: Step) {
   if (!pluginIdFromSource(source.id)) return false;
   const requested = String(job.albumName || "").trim();
   const delivered = String(candidate?.resolvedAlbumName || "").trim();
-  return Boolean(requested && delivered) && !isSameCoreAlbum(delivered, requested);
+  if (!delivered) return false;
+  if (!job.albumMbid && !job.releaseMbid) return true;
+  return Boolean(requested) && !isSameCoreAlbum(delivered, requested);
 }
 
 async function importFile(step: Step, filePath: string, quality: Validation["quality"]) {
