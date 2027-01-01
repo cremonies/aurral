@@ -115,28 +115,6 @@ If the Library folder is missing or empty while scans have marked its files unav
 Aurral's daily missing-song search waits instead of downloading the whole Library again.
 Code: `backend/services/libraryRootGuard.ts`, checked in `runMissingTrackSearch`.
 
-## Songs from another edition of the album
-
-Upstream rejects a downloaded file whose track number points at a different song on the
-edition Aurral chose ("sibling-track-index"). Soundtracks number their editions differently
-(songs-only CD against the full digital release), so correct deemix files were thrown away and
-replaced by YouTube copies. The fork accepts the file when it names the requested song exactly,
-by its artist, within 2 seconds of its length, from an album with a different track count.
-deemix files are also accepted at the same count in another order (Turning Red's Japanese
-edition puts its own song first): their tags come from Deezer's catalogue, never shifted by
-hand. Soulseek files still need a different count. Needs deemix's **Track Total** tag turned on. Code: `isSameSongFromAnotherEdition` in
-`backend/services/trackMatching/nativeMatcher.ts`.
-
-## Soundtracks with the same name as a remake
-
-When an imported song's catalogue ID points to an album the source names differently, Aurral
-searches for the album by the source's name. Remakes reuse soundtrack names ("Aladdin (Original
-Motion Picture Soundtrack)" is the 1992 and the 2019 film; Moana 2016 and 2026), so the search
-landed on the remake and the song took the remake's recording, length and tags. With the
-recording verified, the fork only accepts a searched album that lists that recording, and falls
-back to the recording's own album when the one it found doesn't. Code: `holdsRecording` and
-`keepRecordingAlbum` in `backend/services/downloadJobs/trackSearchContext.ts`.
-
 ## Albums Aurral could not read keep the plugin's album artist
 
 When MusicBrainz is unavailable, a track knows its album only by name. Aurral then wrote the
@@ -154,13 +132,6 @@ translated editions with a local bonus song still can't outvote the rest. Code:
 `inServerLanguage` in `lib/metadataRanking.ts`. Editions in the standard release's own language
 stay in the edition picker even when it isn't the server language, so a Japanese album still
 offers its Japanese editions.
-
-## Song artists open their catalogue page
-
-The Library lists album artists, so a song's other singers have no Library page and the
-playlist link said "Couldn't find Dwayne Johnson in your library". Artist and album links now
-fall back to the catalogue page. Code: `catalogArtist` in
-`frontend/src/navigation/resolveLinks.ts`.
 
 ## MusicBrainz sees the fork's own name
 
@@ -205,32 +176,14 @@ gives no language, never a guess.
 
 Radio plays songs from the Library itself, and Discover recommends artists, so neither filters.
 
-## Library touches
+## Not identified marks
 
-- **Soundtracks found through their songs.** Each scan still matches untagged albums one at a
-  time and stops at the first unreachable lookup (upstream). An album its artist and title
-  don't find (Various Artists, or "Walt Disney Records The Legacy Collection: Pocahontas") now
-  takes the album its songs' ISRCs name, when that album lists most of their recordings. Code:
-  `releaseGroupFromIsrcs` in `backend/services/libraryIndexService.ts`.
-- **"Not identified" marks.** A fingerprint icon marks an album without a MusicBrainz album and
-  a song without a MusicBrainz recording.
-- **Each credited artist is a link** in Library song lists, when the credit splits into as many
-  names as the song has artist IDs. Code: `creditParts` and `CreditLinks`.
-- **Picks playlists** are named after the lead artist (`leadCreditName` in `lib/artistCredit.ts`).
-- **Deleting songs or an album drops them from the player queue** (`dropLibraryTracks`).
+A fingerprint icon marks an album without a MusicBrainz album and a song without a MusicBrainz
+recording, on the album page, on Library cards and in song lists.
 
 ## Downloads skip editions in another language
 
 A deemix or YouTube Music result from an edition in another language than the server's (`AURRAL_LANGUAGE`), such as the Chinese Turning Red soundtrack, is rejected unless the request itself is in that language, or an ISRC or recording ID proves it is the same recording. Soulseek folders are named by their uploaders, so they are not judged this way. A source's cover from such an edition is not written into the file.
-
-## A single named after the song gives way to the album it is known from
-
-Upstream #3438 moves a playlist song onto an album the Library already has. The fork also
-covers songs whose album isn't in the Library yet: an ISRC can lead to a short single named after the song (the 3-track "Colors of the Wind") while the source named the album. When the single's name doesn't match the source's album, Aurral looks up the recording's releases on MusicBrainz (an ID lookup) and files the song under the album most of them belong to, if one clearly leads.
-
-## Downloads join an album the Library already has
-
-When a song's recording ID is known and the album its ID gives isn't the one the source named (or is dropped), Aurral first checks the Library: if exactly one album there already lists that recording, the song is filed under it. No metadata request is needed. Albums chosen by clicking in Aurral are kept as chosen.
 
 ## Listeners keep albums and songs when they are matched again
 
@@ -254,3 +207,10 @@ the MusicBrainz search pause (#3451, a smaller take on the fork's) and the first
 Match album (#3450). Upstream moved deemix to an official plugin (#3433), which reads album tracklists
 itself, so the fork's built-in deemix fallback is gone. The fork's deemix rules (catalogue tags,
 other-language editions) apply to the plugin (`isDeemixSource`).
+
+## Trimmed from the fork
+
+Dropped by choice to keep the fork small (Aurral behaves as upstream here): accepting songs from
+another edition, the remake-soundtrack guard, main album instead of a single, joining an owned
+album from a compilation, identifying soundtracks by ISRC, per-singer links and catalogue
+fallback, dropping deleted songs from the player queue, and Picks names.
