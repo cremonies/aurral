@@ -1138,11 +1138,16 @@ async function holdFile(step: Step, filePath: string, reason: string | null) {
 // A deemix track search can fill a request from another Deezer album when the
 // requested release is not on Deezer. That file belongs to the album it came
 // from, so keep the tags deemix wrote for it instead of the requested album's.
+// Fork: so does a track whose album Aurral never read (MusicBrainz was down): Aurral
+// knows only its name, and would credit the album to the song's own singer, splitting a
+// soundtrack into one album per singer. deemix has the album's real artist.
 function keepsDeliveredAlbum({ source, candidate, job }: Step) {
   if (source.id !== "deemix") return false;
   const requested = String(job.albumName || "").trim();
   const delivered = String(candidate?.resolvedAlbumName || "").trim();
-  return Boolean(requested && delivered) && !isSameCoreAlbum(delivered, requested);
+  if (!delivered) return false;
+  if (!job.albumMbid && !job.releaseMbid) return true;
+  return Boolean(requested) && !isSameCoreAlbum(delivered, requested);
 }
 
 async function importFile(step: Step, filePath: string, quality: Validation["quality"]) {
