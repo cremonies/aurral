@@ -1,4 +1,3 @@
-// Fork: deemix is moving from a built-in source to an official plugin. Both write Deezer's own
-// catalogue tags, so the fork's deemix rules hold for either.
-export const isDeemixSource = (source: string | null | undefined) =>
-  source === "deemix" || source === "plugin:deemix";
+// Fork: the deemix plugin writes Deezer's own catalogue tags, so the fork's deemix rules hold
+// for its downloads.
+export const isDeemixSource = (source: string | null | undefined) => source === "plugin:deemix";
