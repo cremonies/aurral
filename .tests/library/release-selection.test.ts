@@ -136,4 +136,3 @@ test("translated editions with a local bonus song do not outvote the album's own
   // translated editions from deciding it.
   assert.equal(selectAlbumRelease({ title: "Another title", releases })?.tracks.length, 3);
 });
-

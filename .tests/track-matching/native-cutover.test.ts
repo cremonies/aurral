@@ -140,7 +140,7 @@ test("a store result from an edition in another language is rejected, unless the
   const decide = async (albumName: string, album: string) =>
     (
       await evaluateTrackCandidates({
-        source: "deemix",
+        source: "plugin:deemix",
         request: {
           trackName: "Nobody Like U",
           artistName: "4*TOWN",

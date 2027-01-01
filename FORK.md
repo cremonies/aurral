@@ -137,22 +137,23 @@ recording verified, the fork only accepts a searched album that lists that recor
 back to the recording's own album when the one it found doesn't. Code: `holdsRecording` and
 `keepRecordingAlbum` in `backend/services/downloadJobs/trackSearchContext.ts`.
 
-## Albums Aurral could not read keep deemix's album artist
+## Albums Aurral could not read keep the plugin's album artist
 
 When MusicBrainz is unavailable, a track knows its album only by name. Aurral then wrote the
 song's own singer as the album artist, so a soundtrack split into one album per singer
-(Pocahontas, Disney Classics). A deemix track without an album ID now keeps the album tags
-deemix wrote. Turn on deemix's **Save only the main album artist**, or a cast album is credited
+(Pocahontas, Disney Classics). A plugin track (such as deemix) without an album ID now keeps the
+album tags it arrived with. Turn on deemix's **Save only the main album artist**, or a cast album is credited
 to "Alan Menken, The Little Mermaid - Cast, Disney" as one artist. Code: `keepsDeliveredAlbum`
 in `backend/services/download/sourcePipeline.ts`.
 
 ## The main edition, not a regional one
 
-Upstream picks the tracklist most releases of an album share. A soundtrack's regional
-editions each add a local song, so three 33-track releases (Japanese, Taiwanese) outnumbered
-the two 32-track worldwide ones, and Turning Red was filed as 私ときどきレッサーパンダ. The fork
-chooses among releases titled like the album when there are any. Code: `mainEditionReleases`
-in `lib/metadataRanking.ts`.
+Upstream #3458 chooses the standard edition among releases titled like the album. When none
+are, the fork also leaves out releases plainly in another language than the server's, so
+translated editions with a local bonus song still can't outvote the rest. Code:
+`inServerLanguage` in `lib/metadataRanking.ts`. Editions in the standard release's own language
+stay in the edition picker even when it isn't the server language, so a Japanese album still
+offers its Japanese editions.
 
 ## Song artists open their catalogue page
 
@@ -218,10 +219,6 @@ Radio plays songs from the Library itself, and Discover recommends artists, so n
 - **Picks playlists** are named after the lead artist (`leadCreditName` in `lib/artistCredit.ts`).
 - **Deleting songs or an album drops them from the player queue** (`dropLibraryTracks`).
 
-## Editions in the album's own language
-
-Album editions in the standard release's own language are kept even when it isn't the server language, so a Japanese album still offers its Japanese editions.
-
 ## Downloads skip editions in another language
 
 A deemix or YouTube Music result from an edition in another language than the server's (`AURRAL_LANGUAGE`), such as the Chinese Turning Red soundtrack, is rejected unless the request itself is in that language, or an ISRC or recording ID proves it is the same recording. Soulseek folders are named by their uploaders, so they are not judged this way. A source's cover from such an edition is not written into the file.
@@ -252,7 +249,8 @@ one song on the release has its title. Code: `releaseTrack` in
 
 ## Fixed upstream, dropped from the fork
 
-Album named by an edition (#3434), watched playlist songs (#3437), album artist IDs (#3436),
+Album named by an edition (#3434), own-titled main edition (#3458), watched playlist songs (#3437), album artist IDs (#3436),
 the MusicBrainz search pause (#3451, a smaller take on the fork's) and the first retag after
-Match album (#3450). The fork's deemix album-tracklist fallback is gone too: the official deemix
-plugin does the same, and the fork expects deemix to run as that plugin.
+Match album (#3450). Upstream moved deemix to an official plugin (#3433), which reads album tracklists
+itself, so the fork's built-in deemix fallback is gone. The fork's deemix rules (catalogue tags,
+other-language editions) apply to the plugin (`isDeemixSource`).

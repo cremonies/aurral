@@ -423,7 +423,7 @@ test("the requested song from another edition of the album verifies under its ow
     trackNumber: 3,
     albumTrackTitles: songsOnly,
   };
-  const fromFullSoundtrack = (tags: Partial<Tags>, source = "deemix") =>
+  const fromFullSoundtrack = (tags: Partial<Tags>, source = "plugin:deemix") =>
     validateDownloadedTrackFile({
       request,
       filePath: "/staging/Hakuna Matata.flac",
