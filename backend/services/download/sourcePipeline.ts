@@ -86,6 +86,7 @@ import {
   recordTrackJobDownloading,
   recordTrackJobMoving,
 } from "../aurralHistoryService.ts";
+import { isDeemixSource } from "../trackMatching/deemixSources.ts";
 
 export const POLL_SECONDS = 15;
 const QUICK_POLL_SECONDS = [3, 6, 12];
@@ -1145,7 +1146,7 @@ async function holdFile(step: Step, filePath: string, reason: string | null) {
 // knows only its name, and would credit the album to the song's own singer, splitting a
 // soundtrack into one album per singer. deemix has the album's real artist.
 function keepsDeliveredAlbum({ source, candidate, job }: Step) {
-  if (source.id !== "deemix") return false;
+  if (!isDeemixSource(source.id)) return false;
   const requested = String(job.albumName || "").trim();
   const delivered = String(candidate?.resolvedAlbumName || "").trim();
   if (!delivered) return false;

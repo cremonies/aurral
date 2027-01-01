@@ -49,6 +49,7 @@ import { scoreTextMatch } from "../providers/metadataRanking.ts";
 import { validateParsedQuality } from "../qualityProfile.ts";
 import { checkAudioIntegrity, type AudioIntegrity } from "./audioIntegrity.ts";
 import { logger } from "../logger.ts";
+import { isDeemixSource } from "./deemixSources.ts";
 
 export const POST_DOWNLOAD_DECISIONS = {
   VERIFIED: "VERIFIED",
@@ -533,7 +534,7 @@ function runDownloadedRecordingVerification(params: {
       trackNumber: actual.trackNumber,
       discNumber: actual.discNumber,
       trackTotal: actual.trackTotal,
-      catalogTags: source === "deemix",
+      catalogTags: isDeemixSource(source),
     },
     options.release ? { ...MATCH_POLICY, maxDurationGapMs: releaseDurationGapMs } : MATCH_POLICY,
   );

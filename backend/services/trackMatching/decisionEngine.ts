@@ -23,6 +23,7 @@ import {
 import type { buildSoulseekCandidates, soulseekEntries } from "./providers/soulseekProvider.ts";
 import { isVariousArtistsCredit } from "../../../lib/artistCredit.ts";
 import { languageOfTitle, preferredLanguage } from "../../../lib/language.ts";
+import { isDeemixSource } from "./deemixSources.ts";
 
 export type RawSearchResult = RawCandidate & {
   file?: string | null;
@@ -276,7 +277,7 @@ function isForeignEdition(
   candidate: NormalizedCandidate,
   match: AssessedCandidate,
 ) {
-  if (candidate.source !== "deemix" && !isYoutubeSong(candidate)) return false;
+  if (!isDeemixSource(candidate.source) && !isYoutubeSong(candidate)) return false;
   if (match.evidence.includes("isrc") || match.evidence.includes("recording-mbid")) return false;
   const found = languageOfTitle(candidate.album) ?? languageOfTitle(candidate.title);
   if (found === null || found === preferredLanguage()) return false;
