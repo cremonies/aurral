@@ -587,14 +587,12 @@ function AlbumHeaderMeta({
   meta,
   editionSelect,
   unmonitored,
-  unidentified = false,
 }: {
   headerPending: boolean;
   albumFriend: FriendInfo;
   meta: AlbumMetaSegment[];
   editionSelect: ReactNode;
   unmonitored: boolean;
-  unidentified?: boolean;
 }) {
   if (headerPending) return <SkeletonText width="11em" />;
   return (
@@ -621,12 +619,6 @@ function AlbumHeaderMeta({
         </Fragment>
       ))}
       {meta.length === 0 && unmonitored ? <AlbumUnmonitoredIcon /> : null}
-      {unidentified ? (
-        <>
-          {meta.length || unmonitored ? " · " : null}
-          <AlbumUnidentifiedIcon />
-        </>
-      ) : null}
     </>
   );
 }
@@ -1370,7 +1362,7 @@ function AlbumUnidentifiedIcon() {
   return (
     <Tooltip content="Not identified. Use Match album to find it on MusicBrainz.">
       <span
-        className="native-library-detail__manager"
+        className="album-header-cover__badge"
         data-unidentified
         role="img"
         aria-label="Not identified"
@@ -1388,6 +1380,7 @@ function AlbumHeaderCover({
   libraryCover,
   onError,
   onOpen,
+  unidentified = false,
 }: {
   artwork: string;
   headerPending: boolean;
@@ -1395,9 +1388,10 @@ function AlbumHeaderCover({
   libraryCover: string;
   onError: () => void;
   onOpen: () => void;
+  unidentified?: boolean;
 }) {
   if (!artwork && headerPending) return <SkeletonShape className="skeleton-fill" />;
-  return (
+  const cover = (
     <Cover
       src={artwork}
       label={title}
@@ -1406,6 +1400,14 @@ function AlbumHeaderCover({
       onError={libraryCover ? undefined : onError}
       onOpen={onOpen}
     />
+  );
+  if (!unidentified) return cover;
+  // Fork: the "Not identified" badge sits on the cover, where it is seen first.
+  return (
+    <div className="album-header-cover">
+      {cover}
+      <AlbumUnidentifiedIcon />
+    </div>
   );
 }
 
@@ -1726,6 +1728,7 @@ function AlbumPage() {
             libraryCover={view.libraryCover}
             onError={view.cover.onError}
             onOpen={() => setLightboxOpen(true)}
+            unidentified={isUnidentifiedAlbum(lib.libraryAlbum)}
           />
         }
         title={pageTitle}
@@ -1745,7 +1748,6 @@ function AlbumPage() {
             meta={view.meta}
             editionSelect={rel.editions.select}
             unmonitored={view.unwatched}
-            unidentified={isUnidentifiedAlbum(lib.libraryAlbum)}
           />
         }
         status={

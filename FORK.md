@@ -234,3 +234,7 @@ Radio plays songs from the Library itself, and Discover recommends artists, so n
   names as the song has artist IDs. Code: `creditParts` and `CreditLinks`.
 - **Picks playlists** are named after the lead artist (`leadCreditName` in `lib/artistCredit.ts`).
 - **Deleting songs or an album drops them from the player queue** (`dropLibraryTracks`).
+
+## Editions in the album's own language
+
+Album editions in the standard release's own language are kept even when it isn't the server language, so a Japanese album still offers its Japanese editions.

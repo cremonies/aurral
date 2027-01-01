@@ -57,11 +57,13 @@ export function albumEditions(
   currentLibraryRelease: NormalizedRelease | null = null,
 ) {
   const standard = selectAlbumRelease(group);
-  // Fork: editions plainly in another language than the server's are not offered.
+  // Fork: editions plainly in another language than the server's are not offered, unless
+  // they share the standard release's language (a Japanese album keeps its Japanese editions).
   const listed = group.releases.filter(listsEveryTrack);
+  const kept = new Set([preferredLanguage(), standard ? languageOfRelease(standard) : null]);
   const own = listed.filter((release) => {
     const language = languageOfRelease(release);
-    return language === null || language === preferredLanguage() || release.id === standard?.id;
+    return language === null || kept.has(language) || release.id === standard?.id;
   });
   const whole = own.length > 0 ? own : listed;
   const selectable = whole.filter((release) => isOfficial(release) || isPseudoRelease(release));
