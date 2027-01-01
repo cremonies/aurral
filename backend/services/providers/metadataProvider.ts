@@ -2024,8 +2024,10 @@ async function searchMusicbrainzAlbumsFallback(
   artistName: string,
   signal: AbortSignal | undefined,
 ): Promise<{ items: AlbumSearchItem[]; failure: unknown }> {
+  // Fork: soundtracks and compilations are credited to Various Artists on MusicBrainz, so a
+  // singer's name alone never finds them ("Frozen 2" by Idina Menzel).
   const mbQuery = artistName
-    ? `artist:"${escapeLucenePhrase(artistName)}" AND releasegroup:"${escapeLucenePhrase(query)}"`
+    ? `releasegroup:"${escapeLucenePhrase(query)}" AND (artist:"${escapeLucenePhrase(artistName)}" OR artist:"Various Artists")`
     : escapeLuceneQuery(query);
   if (!mbQuery) return { items: [], failure: null };
   const cached = musicbrainzAlbumSearchCache.get(mbQuery);

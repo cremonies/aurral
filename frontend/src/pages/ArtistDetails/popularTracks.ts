@@ -1,3 +1,4 @@
+import { isOtherLanguage } from "../../../../lib/language.ts";
 import { normalizeTrackTitle } from "../album/mergeAlbumTracks.ts";
 import { normalizePreviewTrack, normalizeStreamQueueTrack } from "../../utils/audioQueue.ts";
 import type { ArtistPreviewTrack } from "./hooks/usePreviewPlayer.ts";
@@ -128,6 +129,13 @@ function buildPopularQueueTrack(
   return null;
 }
 
+// Fork: the catalogue can name a popular song after a dub's release (レット・イット・ゴー for
+// Let It Go). An owned copy shows the Library's own title; other dubs are left out.
+function ownTitle(track: ArtistPreviewTrack, owned: OwnedTrack | null) {
+  if (!isOtherLanguage(track.title)) return track;
+  return owned ? { ...track, title: owned.title, album: owned.album } : null;
+}
+
 export function resolvePopularTracks(
   tracks: readonly ArtistPreviewTrack[],
   ownedTracks: readonly OwnedTrack[],
@@ -156,19 +164,23 @@ export function resolvePopularTracks(
       }
     }
   }
-  return tracks.map((track, index) => {
+  return tracks.flatMap((track, index) => {
     const id = `${String(track.id || track.title || "track")}:${index}`;
     const trackMbid = normalizeId(track.trackMbid);
     const owned =
       (trackMbid ? pickPreferredOwned(byMbid.get(trackMbid) ?? [], track) : null) ??
       pickPreferredOwned(byTitle.get(titleKey(track.title)) ?? [], track);
-    const queueTrack = buildPopularQueueTrack(id, track, owned, libraryPending, artistName, mbid);
-    return {
-      id,
-      track,
-      owned,
-      queueTrack,
-      previewOnly: !libraryPending && !owned,
-    };
+    const shown = ownTitle(track, owned);
+    if (!shown) return [];
+    const queueTrack = buildPopularQueueTrack(id, shown, owned, libraryPending, artistName, mbid);
+    return [
+      {
+        id,
+        track: shown,
+        owned,
+        queueTrack,
+        previewOnly: !libraryPending && !owned,
+      },
+    ];
   });
 }
