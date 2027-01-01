@@ -51,16 +51,20 @@ async function releaseTrack(albumId: number, release: NormalizedRelease, file: A
   const { mbid } = file;
   if (!mbid) {
     const places = trackPlacesStmt.all(albumId, file.track_id);
-    return release.tracks.find(
-      (track) =>
-        places.some(
-          (place) =>
-            place.number === track.trackNumber && (place.disc || 1) === (track.mediumNumber || 1),
-        ) &&
-        releaseTrackTitles(track).some((title) =>
-          isSameSongAtPlace({ title, durationMs: track.durationMs }, file),
-        ),
+    const named = release.tracks.filter((track) =>
+      releaseTrackTitles(track).some((title) =>
+        isSameSongAtPlace({ title, durationMs: track.durationMs }, file),
+      ),
     );
+    const atPlace = named.find((track) =>
+      places.some(
+        (place) =>
+          place.number === track.trackNumber && (place.disc || 1) === (track.mediumNumber || 1),
+      ),
+    );
+    // Fork: a file with no track number, or one numbered for another edition, has no place
+    // on this release. A title only one of its songs has still names it.
+    return atPlace ?? (named.length === 1 ? named[0] : undefined);
   }
   const found = release.tracks.filter(
     (track) => track.recordingId === mbid || track.oldRecordingIds.includes(mbid),

@@ -5675,3 +5675,91 @@ function requireValue<T>(value: T | null | undefined): T {
   assert.ok(value != null);
   return value;
 }
+
+test("refreshing tags retags a file the album lists even when the file had no recording ID", async (t: import("vite-plus/test").TestContext) => {
+  // Match album on an album Aurral couldn't identify: its files carry the source's titles and
+  // no recording IDs, but the album now lists each of them at its place in the edition.
+  const root = await mkdtemp(path.join(tmpdir(), "aurral-refresh-unidentified-"));
+  const artist = `Tangled Cast ${process.pid}`;
+  const title = `Tangled ${process.pid}`;
+  const album = listedAlbum(artist, uuid("abababab", 21), title, 421, [
+    "When Will My Life Begin?",
+    "I've Got a Dream",
+  ]);
+  t.onTestFinished(async () => {
+    removeArtistsNamed(artist);
+    await rm(root, { recursive: true, force: true });
+  });
+  const file = path.join(root, artist, title, "02 I've Got a Dream.flac");
+  await withReleaseGroups({ [album.releaseGroup]: album.group }, async () => {
+    await makeTrack(file, {
+      ARTIST: `${artist}, Disney`,
+      ALBUMARTIST: artist,
+      ALBUM: title,
+      TITLE: `I've Got a Dream - From "Tangled"/Soundtrack Version`,
+      TRACKNUMBER: "2",
+      MUSICBRAINZ_RELEASEGROUPID: album.releaseGroup,
+    });
+    await scanConfiguredLibrary({ musicRoot: root, includeReadOnly: false });
+    const albumRow = requireValue(
+      db
+        .prepare<[string], { id: number }>(
+          "SELECT id FROM library_albums WHERE release_group_mbid = ?",
+        )
+        .get(album.releaseGroup),
+    );
+
+    const result = await libraryManager.refreshAlbumTags(String(albumRow.id));
+    assert.ok("retag" in result && result.retag);
+    assert.equal(result.retag.updated, 1);
+  });
+  const tags = await readAudioTags(file);
+  assert.equal(tags.title, "I've Got a Dream");
+});
+
+test("matching an unidentified album and retagging it right away updates its files", async (t: import("vite-plus/test").TestContext) => {
+  const root = await mkdtemp(path.join(tmpdir(), "aurral-match-retag-"));
+  const artist = `Tangled Match ${process.pid}`;
+  const title = `Tangled Match ${process.pid}`;
+  const album = listedAlbum(artist, uuid("acacacac", 22), title, 422, [
+    "When Will My Life Begin?",
+    "I've Got a Dream",
+  ]);
+  t.onTestFinished(async () => {
+    removeArtistsNamed(artist);
+    await rm(root, { recursive: true, force: true });
+  });
+  const file = path.join(root, artist, title, "I've Got a Dream - From Tangled.flac");
+  await makeTrack(file, {
+    ARTIST: `${artist}, Disney`,
+    ALBUMARTIST: artist,
+    ALBUM: title,
+    TITLE: `I've Got a Dream - From "Tangled"/Soundtrack Version`,
+  });
+  // An empty catalogue: the album stays unidentified until it is matched by hand.
+  await withReleaseGroups({}, () =>
+    scanConfiguredLibrary({ musicRoot: root, includeReadOnly: false }).then(() => undefined),
+  );
+  const albumRow = requireValue(
+    db
+      .prepare<[string], { id: number; release_group_mbid: string | null }>(
+        "SELECT id, release_group_mbid FROM library_albums WHERE title = ?",
+      )
+      .get(title),
+  );
+  assert.equal(albumRow.release_group_mbid, null);
+
+  await withReleaseGroups({ [album.releaseGroup]: album.group }, async () => {
+    const { setLibraryAlbumReleaseGroup } =
+      await import("../../backend/services/libraryMediaStore.ts");
+    const matched = setLibraryAlbumReleaseGroup(albumRow.id, album.releaseGroup, {
+      allowTagged: true,
+    });
+    assert.ok(matched.album);
+    const result = await libraryManager.refreshAlbumTags(String(matched.album.id));
+    assert.ok("retag" in result && result.retag, JSON.stringify(result));
+    assert.equal(result.retag.updated, 1, JSON.stringify(result.retag));
+  });
+  const tags = await readAudioTags(file);
+  assert.equal(tags.title, "I've Got a Dream");
+});
