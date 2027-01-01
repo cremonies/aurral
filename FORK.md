@@ -226,10 +226,6 @@ Album editions in the standard release's own language are kept even when it isn'
 
 A deemix or YouTube Music result from an edition in another language than the server's (`AURRAL_LANGUAGE`), such as the Chinese Turning Red soundtrack, is rejected unless the request itself is in that language, or an ISRC or recording ID proves it is the same recording. Soulseek folders are named by their uploaders, so they are not judged this way. A source's cover from such an edition is not written into the file.
 
-## deemix reads the album's tracklist when its track search misses
-
-Deezer's track search leaves some songs out that its albums still list ("Kiss the Girl" by Samuel E. Wright on The Little Mermaid Special Edition, "One Jump Ahead" by Brad Kane on Aladdin). When the track queries find nothing usable, Aurral searches Deezer for the requested album, reads up to five tracklists (exact names first) and adds the songs with a matching title. The matcher still judges each by title, artist and length.
-
 ## A single named after the song gives way to the album it is known from
 
 Upstream #3438 moves a playlist song onto an album the Library already has. The fork also
@@ -258,4 +254,5 @@ one song on the release has its title. Code: `releaseTrack` in
 
 Album named by an edition (#3434), watched playlist songs (#3437), album artist IDs (#3436),
 the MusicBrainz search pause (#3451, a smaller take on the fork's) and the first retag after
-Match album (#3450).
+Match album (#3450). The fork's deemix album-tracklist fallback is gone too: the official deemix
+plugin does the same, and the fork expects deemix to run as that plugin.
