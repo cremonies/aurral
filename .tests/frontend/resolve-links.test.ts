@@ -113,3 +113,26 @@ test("hovering a resolver link does the lookup the opened page then reuses", asy
   assert.equal(target.to, "/artist/artist-3");
   assert.equal(lookups(), 1);
 });
+
+test("a song's singer or album missing from the Library opens its catalogue page", async (t) => {
+  const { links, open } = await setup(t, (url) => {
+    if (url.pathname.includes("/library/lookup/")) return { body: { exists: false } };
+    if (url.pathname.endsWith("/library"))
+      return { body: { kind: "artists", artists: [], albums: [] } };
+    if (url.pathname.endsWith("/discover/playlists/links")) {
+      return { body: { artistMbid: "rock-1", albumMbid: "moana-1" } };
+    }
+    return { body: {} };
+  });
+
+  const withId = await open(
+    links.resolveLibraryArtistPath({ mbid: "rock-1", name: "Dwayne Johnson" }),
+  );
+  assert.equal(withId.to, "/artist/rock-1");
+  const byName = await open(links.resolveLibraryArtistPath({ name: "Dwayne Johnson" }));
+  assert.equal(byName.to, "/artist/rock-1");
+  const album = await open(
+    links.resolveLibraryAlbumPath({ name: "Moana (Soundtrack)", artistName: "Dwayne Johnson" }),
+  );
+  assert.equal(album.to, "/album/moana-1");
+});

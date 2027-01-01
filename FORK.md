@@ -153,3 +153,25 @@ song's own singer as the album artist, so a soundtrack split into one album per 
 deemix wrote. Turn on deemix's **Save only the main album artist**, or a cast album is credited
 to "Alan Menken, The Little Mermaid - Cast, Disney" as one artist. Code: `keepsDeliveredAlbum`
 in `backend/services/download/sourcePipeline.ts`.
+
+## The main edition, not a regional one
+
+Upstream picks the tracklist most releases of an album share. A soundtrack's regional
+editions each add a local song, so three 33-track releases (Japanese, Taiwanese) outnumbered
+the two 32-track worldwide ones, and Turning Red was filed as 私ときどきレッサーパンダ. The fork
+chooses among releases titled like the album when there are any. Code: `mainEditionReleases`
+in `lib/metadataRanking.ts`.
+
+## Album artist IDs follow the album artist
+
+A file whose album artist tag names someone other than the song's singer (deemix writes
+"Disney" for Zootopia 2) no longer gets the singer's ID as its album artist's. That gave an
+artist named Disney Shakira's photo, and two "Disney" artists. Code: `namesAnotherArtist` in
+`backend/services/libraryFileScanner.ts`.
+
+## Song artists open their catalogue page
+
+The Library lists album artists, so a song's other singers have no Library page and the
+playlist link said "Couldn't find Dwayne Johnson in your library". Artist and album links now
+fall back to the catalogue page. Code: `catalogArtist` in
+`frontend/src/navigation/resolveLinks.ts`.

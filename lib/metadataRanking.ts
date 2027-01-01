@@ -373,8 +373,21 @@ function tally<T, K>(releases: T[], key: (release: T) => K) {
 // like CD and digital copies. The expanded edition is the longest one
 // that keeps every standard track and is at most twice as long, which leaves
 // out box sets.
+// Fork: the releases titled like the album, when any are.
+function mainEditionReleases(pool: NormalizedRelease[], title: unknown) {
+  const albumTitle = getNormalizedText(title);
+  const titled = albumTitle
+    ? pool.filter((release) => getNormalizedText(release.title) === albumTitle)
+    : [];
+  return titled.length > 0 ? titled : pool;
+}
+
+// Fork: a soundtrack's regional editions each add a local song, so three 33-track
+// releases (Japanese, Taiwanese) outnumber the two 32-track worldwide ones, and Turning Red
+// came out as 私ときどきレッサーパンダ. Releases titled like the album are its main edition,
+// so the standard tracklist is chosen among them when there are any.
 export function selectAlbumRelease(
-  album: { releases?: NormalizedRelease[] } | null | undefined,
+  album: { releases?: NormalizedRelease[]; title?: unknown } | null | undefined,
   { edition = "standard" }: { edition?: string | null } = {},
 ) {
   const releases = Array.isArray(album?.releases) ? album.releases : [];
@@ -387,12 +400,13 @@ export function selectAlbumRelease(
     (release) => String(release.status || "").toLowerCase() === "official",
   );
   const pool = official.length > 0 ? official : candidates;
-  const [mostCommon] = [...tally(pool, (release) => release.tracks.length)].sort(
+  const main = mainEditionReleases(pool, album?.title);
+  const [mostCommon] = [...tally(main, (release) => release.tracks.length)].sort(
     ([leftCount, left], [rightCount, right]) => right - left || leftCount - rightCount,
   );
   if (!mostCommon) return releases[0] || null;
   const [trackCount] = mostCommon;
-  const standard = chooseTracklist(pool, trackCount);
+  const standard = chooseTracklist(main, trackCount);
   if (edition !== "expanded") return standard;
   const keepsStandardTracks = (release: NormalizedRelease) => {
     const unmatched = [...release.tracks];

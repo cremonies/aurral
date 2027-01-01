@@ -144,8 +144,21 @@ async function resolveLibraryArtist(params: URLSearchParams, signal: AbortSignal
     ).catch(() => null);
     libraryId = libraryRecordId(findLibraryArtistByName(page?.artists, name));
   }
-  if (!libraryId) throw notFound(`Couldn't find ${name || "this artist"} in your library`);
-  return { to: `/library/artist/${encodeURIComponent(libraryId)}` };
+  if (libraryId) return { to: `/library/artist/${encodeURIComponent(libraryId)}` };
+  return catalogArtist(mbid, name, params, signal);
+}
+
+// Fork: the Library lists album artists, so a song's other singers (Dwayne Johnson on
+// Moana) have no Library page. Their catalogue page still lists what the Library holds.
+function catalogArtist(
+  mbid: string,
+  name: string,
+  params: URLSearchParams,
+  signal: AbortSignal | undefined,
+) {
+  if (mbid) return { to: `/artist/${encodeURIComponent(mbid)}`, state: { artistName: name } };
+  if (name) return resolveCatalog("artist", params, signal);
+  throw notFound("Couldn't find this artist in your library");
 }
 
 async function resolveLibraryAlbum(params: URLSearchParams, signal: AbortSignal | undefined) {
@@ -162,8 +175,12 @@ async function resolveLibraryAlbum(params: URLSearchParams, signal: AbortSignal 
       findLibraryAlbumByName(page?.albums, name, text(params.get("artist"))),
     );
   }
-  if (!libraryId) throw notFound(`Couldn't find ${name || "this album"} in your library`);
-  return { to: albumPath(libraryId) };
+  if (libraryId) return { to: albumPath(libraryId) };
+  // Fork: a playlist names the album as its source did ("Hercules (Original Motion Picture
+  // Soundtrack)"), not as the Library filed it, so a name search can miss. The catalogue
+  // finds the album by its artist and name.
+  if (name && text(params.get("artist"))) return resolveCatalog("album", params, signal);
+  throw notFound(`Couldn't find ${name || "this album"} in your library`);
 }
 
 function resolveLinkTarget(

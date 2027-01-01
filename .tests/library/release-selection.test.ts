@@ -112,3 +112,25 @@ test("a release that lists no length for a track is not counted against it", () 
   // The missing length is filled from the pressings, so it is no contradiction.
   assert.equal(selectAlbumRelease({ releases: [twoDisc, withGap] })?.id, "with-gap");
 });
+
+test("an album's own-titled releases outrank regional editions that outnumber them", () => {
+  const titled = (id: string, title: string, lengths: number[]) => ({
+    ...fixtureRelease({ id, format: "Digital Media", discs: 1, lengths }),
+    title,
+  });
+  const regionalLengths = [...AGREEING_LENGTHS, 180000];
+  const album = {
+    title: "POMPEII // UTILITY",
+    releases: [
+      titled("worldwide", "POMPEII // UTILITY", AGREEING_LENGTHS),
+      titled("worldwide-2", "POMPEII // UTILITY", AGREEING_LENGTHS),
+      titled("japan", "ポンペイ", regionalLengths),
+      titled("japan-2", "ポンペイ", regionalLengths),
+      titled("taiwan", "龐貝", regionalLengths),
+    ],
+  };
+  // Three regional releases share a longer tracklist, but the album is the worldwide one.
+  assert.equal(selectAlbumRelease(album)?.id, "worldwide");
+  // Without the album's title, the commonest tracklist still decides.
+  assert.equal(selectAlbumRelease({ releases: album.releases })?.id, "japan");
+});
