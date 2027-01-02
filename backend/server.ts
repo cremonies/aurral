@@ -19,7 +19,6 @@ import { registerShutdownHandler, shutdownJobWorkers } from "./services/jobs/wor
 import { stopConnect, syncConnect } from "./services/connect/connectClient.ts";
 import { stopManagedSlskd, syncManagedSlskd } from "./services/managedSlskd.ts";
 import { stopShareListener, syncShareListener } from "./services/shareLinks/shareListener.ts";
-import { startPlayerPort, stopPlayerPort } from "./services/playerPort.ts";
 import { loungeService } from "./services/loungeService.ts";
 import { moveIntegrationsToPlugins } from "./services/plugins/integrationMoves.ts";
 import { stopAllPlugins } from "./services/plugins/pluginHost.ts";
@@ -105,7 +104,6 @@ const gracefulShutdown = async (signal: NodeJS.Signals | "disconnect") => {
   await Promise.all([shutdownJobWorkers({ timeoutMs: 5000 }), stopManagedSlskd()]);
   await stopConnect();
   await stopShareListener();
-  await stopPlayerPort();
   await new Promise<void>((resolve) => {
     httpServer.close(() => resolve());
   });
@@ -141,7 +139,6 @@ httpServer.listen({ port: Number(PORT), host: process.env.AURRAL_HOST || undefin
   initializeAppRuntime();
   void syncConnect();
   void syncShareListener();
-  startPlayerPort(app.fetch);
   void syncManagedSlskd();
   refreshInstalledPlugins().catch((error) =>
     logger.warn("system", "Couldn't read the plugins folder", {

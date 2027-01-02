@@ -81,18 +81,11 @@ Set `AURRAL_STAGING_DIR` (for example `/music/.aurral-staging`) to put every dow
 work folder there instead of `/config/_staging`. Folders whose names start with a dot inside the
 Library folder are never treated as Library music.
 
-## Hardening for players away from home
+## Subsonic streaming follows the Library
 
-- **Player port.** Set `AURRAL_PLAYER_PORT` (for example `4534`) to open a second port that
-  answers only the Subsonic API under `/rest`. Everything else (the web app, `/api`, sign-in
-  pages, websockets) returns 404 there, including paths that try to climb out of `/rest` with
-  `..` or encoded dots. Put HTTPS in front of it and expose only that port; keep the main port on
-  your home network or Tailscale. Code: `backend/services/playerPort.ts`, started in
-  `backend/server.ts`.
-- **Streaming follows the Library.** With separate Libraries on, Subsonic `stream` and `download`
-  only serve songs in the listener's Library, their playlists and their flows (friend libraries
-  keep their own sharing rules). Knowing another song's id is not enough. Code:
-  `backend/services/userLibrary/playback.ts`, checked in `resolveStreamPath`.
+With separate Libraries on, Subsonic `stream` and `download` only serve songs in the listener's
+Library, their playlists and their flows (friend libraries keep their own sharing rules). Knowing
+another song's id is not enough. Code: `backend/services/userLibrary/playback.ts`, checked in `resolveStreamPath`.
 
 ## Playlist cleanup respects other Libraries
 
@@ -213,4 +206,5 @@ other-language editions) apply to the plugin (`isDeemixSource`).
 Dropped by choice to keep the fork small (Aurral behaves as upstream here): accepting songs from
 another edition, the remake-soundtrack guard, main album instead of a single, joining an owned
 album from a compilation, identifying soundtracks by ISRC, per-singer links and catalogue
-fallback, dropping deleted songs from the player queue, and Picks names.
+fallback, dropping deleted songs from the player queue, Picks names, and the Subsonic-only
+player port (`AURRAL_PLAYER_PORT`): use Tailscale, or a reverse proxy with client certificates.
