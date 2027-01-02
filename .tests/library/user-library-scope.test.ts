@@ -457,3 +457,55 @@ test("a listener keeps an album and its songs when the album is matched again", 
     matched.tracks[1]!.id,
   ]);
 });
+
+// Fork: apps that only offer Delete (Aurral Pocket) remove music from the listener's own Library.
+test("a listener's Delete takes an album out of their Library and leaves its files", async () => {
+  const deleter = createUser("deleter");
+  userLibrary.addToUserLibrary(deleter, "album", kept.album.identity_key, "added");
+  userLibrary.addToUserLibrary(other, "album", kept.album.identity_key, "added");
+  const app = signedInAs({
+    ...deleter,
+    permissions: { deleteAlbum: true, deleteTrack: true },
+  }).route("/", api);
+  const response = await app.request(`/library/albums/${kept.album.id}?deleteFiles=true`, {
+    method: "DELETE",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(albumNames(deleter), []);
+  assert.ok(albumNames(other).includes("Kept Album"));
+  const files = db
+    .prepare<[number], { n: number }>(
+      "SELECT COUNT(*) AS n FROM library_media_files WHERE album_id = ? AND available = 1",
+    )
+    .get(kept.album.id);
+  assert.equal(files?.n, 2);
+});
+
+test("a listener's Delete on a song keeps the album's other songs in their Library", async () => {
+  const deleter = createUser("song-deleter");
+  userLibrary.addToUserLibrary(deleter, "album", kept.album.identity_key, "added");
+  const app = signedInAs({ ...deleter, permissions: { deleteTrack: true } }).route("/", api);
+  const response = await app.request(`/library/tracks/${kept.tracks[0]!.id}`, {
+    method: "DELETE",
+  });
+  assert.equal(response.status, 200);
+  const membership = await app.request(`/library/my-library/albums/${kept.album.id}`);
+  assert.deepEqual(await membership.json(), {
+    inLibrary: true,
+    wholeAlbum: false,
+    trackIds: [kept.tracks[1]!.id],
+  });
+});
+
+test("a listener's Delete on an artist takes all of the artist's albums out of their Library", async () => {
+  const deleter = createUser("artist-deleter");
+  userLibrary.addToUserLibrary(deleter, "album", kept.album.identity_key, "added");
+  userLibrary.addToUserLibrary(deleter, "album", shared.album.identity_key, "added");
+  const app = signedInAs({ ...deleter, permissions: { deleteArtist: true } }).route("/", api);
+  const response = await app.request(`/library/artists/${artist.id}?deleteFiles=true`, {
+    method: "DELETE",
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(albumNames(deleter), []);
+  assert.ok(albumNames(other).length > 0);
+});

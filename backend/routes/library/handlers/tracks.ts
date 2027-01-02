@@ -24,6 +24,10 @@ import { toQueueTracks } from "../../../services/queueTracks.ts";
 import { LIBRARY_STATUSES } from "../../../../lib/libraryStatus.ts";
 import { asAppError } from "../../../../lib/errors.ts";
 import { isErrorStatus, isFailure } from "../../shared/errorStatus.ts";
+import {
+  deletesOnlyForSelf,
+  removeTrackForSelf,
+} from "../../../services/userLibrary/personalDelete.ts";
 
 const canReadAudioFile = async (filePath: string | null | undefined) => {
   if (!filePath) return false;
@@ -149,6 +153,12 @@ export default new Hono<AppEnv>()
   })
   .delete("/tracks/:id", requireAuth, requireTrackDeletion, async (c) => {
     try {
+      if (deletesOnlyForSelf(c.var.user)) {
+        if (!removeTrackForSelf(c.var.user, c.req.param("id"))) {
+          return c.json({ error: "Track not found", message: "The track no longer exists." }, 404);
+        }
+        return c.json({ success: true, message: "Removed from your Library" }, 200);
+      }
       const result = await libraryManager.deleteTrack(c.req.param("id"));
       if (!result.success) {
         if (result.code === "not_found") {

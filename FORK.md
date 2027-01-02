@@ -81,6 +81,15 @@ Set `AURRAL_STAGING_DIR` (for example `/music/.aurral-staging`) to put every dow
 work folder there instead of `/config/_staging`. Folders whose names start with a dot inside the
 Library folder are never treated as Library music.
 
+## Delete removes from your own Library
+
+With separate Libraries on, **Delete** by anyone but an admin takes the album, song or artist out
+of that listener's own Library (and unfollows the artist) instead of deleting files, which stay
+for everyone else. Admins still delete for real. Apps that only know Delete, such as Aurral
+Pocket, then let listeners remove music: give users the `deleteAlbum`, `deleteTrack` and
+`deleteArtist` permissions so those apps show the button. Code:
+`backend/services/userLibrary/personalDelete.ts`, checked first in the three Delete routes.
+
 ## Subsonic streaming follows the Library
 
 With separate Libraries on, Subsonic `stream` and `download` only serve songs in the listener's

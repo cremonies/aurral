@@ -14,6 +14,10 @@ import {
   recordAlbumRequested,
   recordAlbumSearchCompleted,
 } from "../../../services/aurralHistoryService.ts";
+import {
+  deletesOnlyForSelf,
+  removeAlbumForSelf,
+} from "../../../services/userLibrary/personalDelete.ts";
 
 type AlbumFailure = { error?: string; statusCode?: number };
 
@@ -220,6 +224,12 @@ export default new Hono<AppEnv>()
     validate("query", deleteQuery),
     async (c) => {
       try {
+        if (deletesOnlyForSelf(c.var.user)) {
+          if (!removeAlbumForSelf(c.var.user, c.req.param("albumId"))) {
+            return c.json({ error: "Album not found" }, 404);
+          }
+          return c.json({ success: true, excluded: false }, 200);
+        }
         const result = await libraryManager.deleteAlbum(
           c.req.param("albumId"),
           c.req.valid("query").deleteFiles === "true",

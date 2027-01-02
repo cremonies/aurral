@@ -12,6 +12,10 @@ import { artistQueueTracks } from "../../../services/queueTracks.ts";
 import { personalMonitoring } from "../../../services/userLibrary/follows.ts";
 import { asAppError } from "../../../../lib/errors.ts";
 import { isErrorStatus, isFailure } from "../../shared/errorStatus.ts";
+import {
+  deletesOnlyForSelf,
+  removeArtistForSelf,
+} from "../../../services/userLibrary/personalDelete.ts";
 
 const listQuery = v.object({
   limit: v.optional(v.string()),
@@ -212,6 +216,15 @@ export default new Hono<AppEnv>()
         const { deleteFiles } = c.req.valid("query");
         if (!UUID_REGEX.test(mbid) && !/^[1-9]\d*$/.test(mbid)) {
           return c.json({ error: "Use an artist's MusicBrainz ID or Library id" }, 400);
+        }
+        if (deletesOnlyForSelf(c.var.user)) {
+          if (!(await removeArtistForSelf(c.var.user, mbid))) {
+            return c.json({ error: "Artist not found" }, 404);
+          }
+          return c.json(
+            { success: true, remains: true, message: "Removed from your Library" },
+            200,
+          );
         }
         const result = await libraryManager.deleteArtist(mbid, deleteFiles === "true");
         if (!result.success) {
